@@ -6004,10 +6004,10 @@ describe("OrchestratorMcpService thread list", () => {
       const mcp = yield* OrchestratorMcpService.OrchestratorMcpService;
       const listed = yield* mcp.listThreads(client, { allProjects: true, snoozed: true });
       assert.deepStrictEqual(
-        listed.threads.map((thread) => [thread.threadId, thread.tags]),
+        listed.threads.map((thread) => ({ threadId: String(thread.threadId), tags: thread.tags })),
         [
-          ["thread:a-snoozed", []],
-          ["thread:b-snoozed", ["bureau/paie", "manager"]],
+          { threadId: "thread:a-snoozed", tags: [] },
+          { threadId: "thread:b-snoozed", tags: ["bureau/paie", "manager"] },
         ],
       );
     }).pipe(Effect.provide(service)),
