@@ -623,3 +623,31 @@ describe("V2 client presentation", () => {
     ]);
   });
 });
+
+describe("pendingApprovalAt", () => {
+  const requestAt = DateTime.makeUnsafe("2026-12-01T08:00:00.000Z");
+  const withRequest = (kind: "dynamic_tool_call" | "user_input" | "auth_refresh") =>
+    presentThreadShell(environmentId, {
+      ...v2ThreadShell,
+      pendingRuntimeRequest: {
+        id: RuntimeRequestId.make(`request-${kind}`),
+        kind,
+        createdAt: requestAt,
+      },
+    });
+
+  it("dates a pending approval from its request", () => {
+    expect(withRequest("dynamic_tool_call").pendingApprovalAt).toBe("2026-12-01T08:00:00.000Z");
+  });
+
+  it("leaves questions and auth refreshes without an approval date", () => {
+    const question = withRequest("user_input");
+    expect(question.pendingApprovalAt).toBeNull();
+    expect(question.pendingUserInputAt).toBe("2026-12-01T08:00:00.000Z");
+    expect(withRequest("auth_refresh").pendingApprovalAt).toBeNull();
+  });
+
+  it("has no approval date without a pending request", () => {
+    expect(presentThreadShell(environmentId, v2ThreadShell).pendingApprovalAt).toBeNull();
+  });
+});
