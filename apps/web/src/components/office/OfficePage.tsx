@@ -1,3 +1,6 @@
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { ThreadTag } from "@t3tools/contracts";
+import { Schema } from "effect";
 import { T, useGT } from "gt-react";
 import { Building2Icon, UserRoundIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -6,7 +9,9 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { serverEnvironment } from "../../state/server";
+import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { Button } from "../ui/button";
 import { Kbd } from "../ui/kbd";
 import { SidebarInset } from "../ui/sidebar";
@@ -14,11 +19,14 @@ import { OfficeAgentPanel } from "./OfficeAgentPanel";
 import { OfficeAvatarEditor } from "./OfficeAvatarEditor";
 import { OfficeHireManager } from "./OfficeHireManager";
 import { computeReminders, managerTasks } from "./officeManagers";
+import { MANAGER_TAG, officeTagOf } from "./officeTags";
 import { appearanceForSeed, DEFAULT_AVATAR, isAppearance } from "./officeAppearance";
 import { buildOfficeLayout, type OfficeRoomRequest } from "./officeLayout";
 import { buildOfficeModel, type OfficeModel, type OfficeRoomKey } from "./officeModel";
 import { createOfficeRenderer, type OfficeRenderer, type OfficeSceneAgent } from "./officeRenderer";
 import { useOfficeAgents } from "./useOfficeAgents";
+
+const isThreadTag = Schema.is(ThreadTag);
 
 const queueHead = (model: OfficeModel) =>
   model.placements.find(
@@ -31,9 +39,11 @@ const queueHead = (model: OfficeModel) =>
 
 export function OfficePage() {
   const gt = useGT();
-  const { inputs, byKey, scheduledTasks } = useOfficeAgents();
+  const { inputs, byKey, scheduledTasks, offices } = useOfficeAgents();
+  const officeTags = offices.officeNames;
+  const managers = offices.managers;
+  const setTag = useOrchestrationCommand(threadEnvironment.setTag);
   const setTaskEnabled = useAtomCommand(serverEnvironment.setScheduledTaskEnabled);
-  const officeTags = useClientSettings((settings) => settings.officeRoomTags);
   const mode = useClientSettings((settings) => settings.officeMode);
   const storedAvatar = useClientSettings((settings) => settings.officeAvatar);
   const avatar = isAppearance(storedAvatar) ? storedAvatar : DEFAULT_AVATAR;
@@ -42,7 +52,6 @@ export function OfficePage() {
   const [nearKey, setNearKey] = useState<string | null>(null);
   const [editingAvatar, setEditingAvatar] = useState(false);
   const [managingOffices, setManagingOffices] = useState(false);
-  const managers = useClientSettings((settings) => settings.officeManagers);
   const reminderMinutes = useClientSettings((settings) => settings.officeReminderMinutes);
   const nowMinute = useNowMinute();
   const [acknowledged, setAcknowledged] = useState<Readonly<Record<string, string>>>({});
@@ -176,8 +185,6 @@ export function OfficePage() {
   const selectedOffice = selectedKey === null ? undefined : managerOfficeByKey.get(selectedKey);
   const near = nearKey === null ? undefined : byKey.get(nearKey);
 
-  const managersWithout = (office: string) =>
-    Object.fromEntries(Object.entries(managers).filter(([tag]) => tag !== office));
   const stopManagerTasks = async (office: string) => {
     const managerKey = managers[office];
     if (managerKey === undefined) return;
@@ -188,16 +195,21 @@ export function OfficePage() {
       });
     }
   };
+  const untag = (shell: EnvironmentThreadShell | undefined, tag: string) =>
+    shell === undefined || !(shell.source.tags ?? []).includes(tag) || !isThreadTag(tag)
+      ? Promise.resolve(null)
+      : setTag({
+          environmentId: shell.environmentId,
+          input: { threadId: shell.id, tag, tagged: false },
+        });
   const fireManager = async (office: string) => {
     await stopManagerTasks(office);
-    await updateClientSettings({ officeManagers: managersWithout(office) });
+    const managerKey = managers[office];
+    await untag(managerKey === undefined ? undefined : byKey.get(managerKey), MANAGER_TAG);
   };
   const removeOffice = async (office: string) => {
-    await stopManagerTasks(office);
-    await updateClientSettings({
-      officeRoomTags: officeTags.filter((name) => name !== office),
-      officeManagers: managersWithout(office),
-    });
+    await fireManager(office);
+    for (const shell of byKey.values()) await untag(shell, officeTagOf(office));
   };
 
   const switchMode = (next: "avatar" | "free") => {
@@ -301,7 +313,6 @@ export function OfficePage() {
                 {hiringFor === tag && managers[tag] === undefined ? (
                   <OfficeHireManager
                     office={tag}
-                    managers={managers}
                     onDone={(warning) => {
                       setHiringFor(null);
                       setHireWarnings({ ...hireWarnings, [tag]: warning ?? "" });

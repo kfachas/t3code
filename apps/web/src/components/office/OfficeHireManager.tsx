@@ -1,10 +1,8 @@
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { ThreadTag } from "@t3tools/contracts";
 import { Schema } from "effect";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 
-import { updateClientSettings } from "../../hooks/useSettings";
 import { newMessageId, newThreadId } from "../../lib/utils";
 import { useProjects, useThreadShells } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
@@ -13,6 +11,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { Button } from "../ui/button";
 import { END_OF_DAY_PROMPT, MANAGER_BRIEF } from "./officeManagers";
+import { MANAGER_TAG, officeTagOf } from "./officeTags";
 
 const isThreadTag = Schema.is(ThreadTag);
 const END_OF_DAY_TIME = "18:00";
@@ -20,7 +19,6 @@ const WORKDAYS = [1, 2, 3, 4, 5];
 
 export function OfficeHireManager(props: {
   readonly office: string;
-  readonly managers: Readonly<Record<string, string>>;
   readonly onDone: (warning: string | null) => void;
 }) {
   const gt = useGT();
@@ -50,7 +48,8 @@ export function OfficeHireManager(props: {
     : undefined;
 
   const hire = async () => {
-    if (project === undefined || template === undefined || !isThreadTag(props.office)) return;
+    if (project === undefined || template === undefined || !isThreadTag(officeTagOf(props.office)))
+      return;
     setBusy(true);
     setError(null);
     const environmentId = project.environmentId;
@@ -88,24 +87,16 @@ export function OfficeHireManager(props: {
       setBusy(false);
       return;
     }
-    const tagged = await setTag({
-      environmentId,
-      input: { threadId, tag: props.office, tagged: true },
-    });
-    if (tagged._tag === "Failure") {
+    const officeTag = officeTagOf(props.office);
+    const tagged = isThreadTag(officeTag)
+      ? await setTag({ environmentId, input: { threadId, tag: officeTag, tagged: true } })
+      : null;
+    const promoted =
+      tagged?._tag === "Success"
+        ? await setTag({ environmentId, input: { threadId, tag: MANAGER_TAG, tagged: true } })
+        : null;
+    if (promoted?._tag !== "Success") {
       setError(gt("The manager thread was created but could not join the office."));
-      setBusy(false);
-      return;
-    }
-    try {
-      await updateClientSettings({
-        officeManagers: {
-          ...props.managers,
-          [props.office]: scopedThreadKey(scopeThreadRef(environmentId, threadId)),
-        },
-      });
-    } catch {
-      setError(gt("Could not hire the manager."));
       setBusy(false);
       return;
     }

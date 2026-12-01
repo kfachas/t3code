@@ -8,7 +8,6 @@ import { Schema } from "effect";
 import { XIcon } from "lucide-react";
 import { useState } from "react";
 
-import { updateClientSettings } from "../../hooks/useSettings";
 import { newMessageId } from "../../lib/utils";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
@@ -17,6 +16,7 @@ import { ChildApproval } from "../chat/ChildThreadApprovals";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import type { OfficePlacement } from "./officeModel";
+import { officeNamesOf, officeTagOf } from "./officeTags";
 
 const isThreadTag = Schema.is(ThreadTag);
 
@@ -47,7 +47,7 @@ export function OfficeAgentPanel(props: {
 
   const queue = placement.queue;
   const threadTags = shell.source.tags ?? [];
-  const currentOffices = threadTags.filter((tag) => officeTags.includes(tag));
+  const currentOffices = officeNamesOf(threadTags);
   const approvals = queue?.name === "approvals" ? (pending?.approvals ?? []) : [];
 
   const statusLabel = (() => {
@@ -94,16 +94,16 @@ export function OfficeAgentPanel(props: {
 
   const moveTo = async (target: string) => {
     const name = target.trim();
-    if (!isThreadTag(name)) return;
-    if (!officeTags.includes(name))
-      await updateClientSettings({ officeRoomTags: [...officeTags, name] });
-    for (const previous of currentOffices) if (previous !== name) await tag(previous, false);
-    if (!threadTags.includes(name)) await tag(name, true);
+    if (!isThreadTag(officeTagOf(name))) return;
+    for (const previous of currentOffices) {
+      if (previous !== name) await tag(officeTagOf(previous), false);
+    }
+    if (!currentOffices.includes(name)) await tag(officeTagOf(name), true);
     setOffice("");
   };
 
   const leaveOffice = async () => {
-    for (const previous of currentOffices) await tag(previous, false);
+    for (const previous of currentOffices) await tag(officeTagOf(previous), false);
   };
 
   return (
@@ -235,7 +235,11 @@ export function OfficeAgentPanel(props: {
             placeholder={gt("New office…")}
             onChange={(event) => setOffice(event.currentTarget.value)}
           />
-          <Button type="submit" variant="outline" disabled={!isThreadTag(office.trim())}>
+          <Button
+            type="submit"
+            variant="outline"
+            disabled={!isThreadTag(officeTagOf(office.trim()))}
+          >
             <T>Move</T>
           </Button>
         </form>

@@ -17,6 +17,7 @@ import {
 } from "../Sidebar.logic";
 import type { OfficeScheduledTask } from "./officeManagers";
 import type { OfficeAgentInput } from "./officeModel";
+import { deriveOffices, officeNamesOf } from "./officeTags";
 
 const scheduledTasksAtom = environmentAtomList("web-office-scheduled-tasks", (environmentId) =>
   serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
@@ -28,6 +29,7 @@ const officeAgentKey = (environmentId: EnvironmentId, threadId: ThreadId) =>
 export function useOfficeAgents(): {
   readonly inputs: ReadonlyArray<OfficeAgentInput>;
   readonly byKey: ReadonlyMap<string, EnvironmentThreadShell>;
+  readonly offices: ReturnType<typeof deriveOffices>;
   readonly scheduledTasks: ReadonlyArray<
     OfficeScheduledTask & { readonly environmentId: EnvironmentId; readonly id: ScheduledTaskId }
   >;
@@ -77,7 +79,7 @@ export function useOfficeAgents(): {
         shell.pendingApprovalAt ??
         shell.pendingUserInputAt ??
         (planToApprove ? (shell.latestRun?.completedAt ?? null) : null),
-      tags: shell.source.tags ?? [],
+      tags: officeNamesOf(shell.source.tags ?? []),
       isScheduled: scheduledKeys.has(key),
       hidden:
         shell.archivedAt !== null ||
@@ -85,5 +87,13 @@ export function useOfficeAgents(): {
         effectiveSnoozed(shell, { now }),
     };
   });
-  return { inputs, byKey, scheduledTasks };
+  const offices = deriveOffices(
+    shells.map((shell, index) => ({
+      key: inputs[index]!.key,
+      tags: shell.source.tags ?? [],
+      createdAt: shell.createdAt,
+      hidden: inputs[index]!.hidden,
+    })),
+  );
+  return { inputs, byKey, offices, scheduledTasks };
 }
