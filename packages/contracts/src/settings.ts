@@ -560,6 +560,10 @@ export const ClientSettingsSchema = Schema.Struct({
   officeAvatar: Schema.NullOr(Schema.Unknown).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
+  officeManagers: Schema.Record(Schema.String, Schema.String).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
+  officeReminderMinutes: Schema.Number.pipe(Schema.withDecodingDefault(Effect.succeed(30))),
   boringSidebarMultilineRows: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),
@@ -2232,6 +2236,8 @@ export const ClientSettingsPatch = Schema.Struct({
   officeRoomTags: Schema.optionalKey(Schema.Array(Schema.String)),
   officeMode: Schema.optionalKey(Schema.Literals(["avatar", "free"])),
   officeAvatar: Schema.optionalKey(Schema.NullOr(Schema.Unknown)),
+  officeManagers: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  officeReminderMinutes: Schema.optionalKey(Schema.Number),
   boringSidebarMultilineRows: Schema.optionalKey(Schema.Boolean),
   toolCallVisibility: Schema.optionalKey(ToolCallVisibility),
   screenReaderAnnouncements: Schema.optionalKey(ScreenReaderAnnouncements),

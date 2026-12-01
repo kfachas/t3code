@@ -13335,5 +13335,14 @@
   "f5c57be8c7f10b30": "Parler à",
   "93d94ec7aed4a752": "Flèches ou ZQSD/WASD pour marcher, X pour interagir, molette pour zoomer",
   "2386f8a92703ac2d": "Glisser pour se déplacer, clic sur un agent, molette pour zoomer",
-  "8d3d87ea2e642045": "Bureau des agents"
+  "8d3d87ea2e642045": "Bureau des agents",
+  "de16e9a5591bc6d1": "Attend encore ta réponse dans ce bureau",
+  "563313381e48ebdc": "Retirer le rôle de manager",
+  "9f87a48c48336ebb": "Impossible d'embaucher le manager.",
+  "b219f429b5081a57": "Fin de journée {office}",
+  "45bc704774906eae": "Le manager est embauché, mais sa tâche de fin de journée n'a pas pu être planifiée.",
+  "b7154f4f6fbc4f51": "Projet du manager",
+  "5583571bdc5d8832": "Lance d'abord un thread dans ce projet : le manager reprend son modèle et ses permissions.",
+  "0018b69153c92ec8": "Embaucher le manager",
+  "91710a1bb8017d6b": "Embaucher un manager"
 }

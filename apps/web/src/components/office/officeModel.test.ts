@@ -59,6 +59,7 @@ describe("buildOfficeModel", () => {
     const model = place([agent("a", { status: "approval", tags: ["paie"] })], ["paie"]);
     expect(placementOf(model, "a")).toEqual({
       key: "a",
+      role: "agent",
       room: "group:paie",
       pose: "work",
       queue: null,

@@ -13330,5 +13330,14 @@
   "f5c57be8c7f10b30": "Talk to",
   "93d94ec7aed4a752": "Arrows or ZQSD/WASD to walk, X to interact, wheel to zoom",
   "2386f8a92703ac2d": "Drag to move, click an agent, wheel to zoom",
-  "8d3d87ea2e642045": "Agent office"
+  "8d3d87ea2e642045": "Agent office",
+  "de16e9a5591bc6d1": "Still waiting for you in this office",
+  "563313381e48ebdc": "Remove the manager role",
+  "9f87a48c48336ebb": "Could not hire the manager.",
+  "b219f429b5081a57": "{office} end of day",
+  "45bc704774906eae": "The manager is hired, but its end-of-day task could not be scheduled.",
+  "b7154f4f6fbc4f51": "Project of the manager",
+  "5583571bdc5d8832": "Start one thread in this project first: the manager reuses its model and permissions.",
+  "0018b69153c92ec8": "Hire the manager",
+  "91710a1bb8017d6b": "Hire a manager"
 }

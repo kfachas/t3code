@@ -2,6 +2,7 @@ import { T, useGT } from "gt-react";
 import { Building2Icon, UserRoundIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { Button } from "../ui/button";
@@ -9,6 +10,8 @@ import { Kbd } from "../ui/kbd";
 import { SidebarInset } from "../ui/sidebar";
 import { OfficeAgentPanel } from "./OfficeAgentPanel";
 import { OfficeAvatarEditor } from "./OfficeAvatarEditor";
+import { OfficeHireManager } from "./OfficeHireManager";
+import { computeReminders } from "./officeManagers";
 import { appearanceForSeed, DEFAULT_AVATAR, isAppearance } from "./officeAppearance";
 import { buildOfficeLayout, type OfficeRoomRequest } from "./officeLayout";
 import { buildOfficeModel, type OfficeModel, type OfficeRoomKey } from "./officeModel";
@@ -36,10 +39,39 @@ export function OfficePage() {
   const [nearKey, setNearKey] = useState<string | null>(null);
   const [editingAvatar, setEditingAvatar] = useState(false);
   const [managingOffices, setManagingOffices] = useState(false);
+  const managers = useClientSettings((settings) => settings.officeManagers);
+  const reminderMinutes = useClientSettings((settings) => settings.officeReminderMinutes);
+  const nowMinute = useNowMinute();
+  const [acknowledged, setAcknowledged] = useState<Readonly<Record<string, string>>>({});
+  const [hiringFor, setHiringFor] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<OfficeRenderer | null>(null);
 
-  const model = buildOfficeModel({ agents: inputs, officeTags, deferredKeys });
+  const withoutReminders = buildOfficeModel({ agents: inputs, officeTags, deferredKeys, managers });
+  const reminderInput = {
+    model: withoutReminders,
+    agents: inputs,
+    officeTags,
+    managers,
+    now: `${nowMinute}:00.000Z`,
+    thresholdMinutes: reminderMinutes,
+  };
+  const overdueByManager = computeReminders({ ...reminderInput, acknowledged: {} });
+  const reminders = computeReminders({ ...reminderInput, acknowledged });
+  const model = buildOfficeModel({
+    agents: inputs,
+    officeTags,
+    deferredKeys,
+    managers,
+    reminders,
+  });
+  const managerOfficeByKey = new Map(Object.entries(managers).map(([tag, key]) => [key, tag]));
+  const select = (key: string | null) => {
+    setSelectedKey(key);
+    if (key !== null && managerOfficeByKey.has(key)) {
+      setAcknowledged({ ...acknowledged, [key]: new Date().toISOString() });
+    }
+  };
   const occupants = new Map<OfficeRoomKey, number>();
   for (const placement of model.placements) {
     if (placement.besideKey !== null) continue;
@@ -85,15 +117,22 @@ export function OfficePage() {
         return key.slice("group:".length);
     }
   };
-  const latest = useRef({ model, roomLabel, approvalsLabel: "", requestsLabel: "", meLabel: "" });
+  const latest = useRef({
+    model,
+    roomLabel,
+    select,
+    approvalsLabel: "",
+    requestsLabel: "",
+    meLabel: "",
+  });
 
   const mountOffice = (canvas: HTMLCanvasElement | null) => {
     if (canvas === null) return;
     canvasRef.current = canvas;
     const renderer = createOfficeRenderer(canvas, {
-      onSelect: setSelectedKey,
+      onSelect: (key) => latest.current.select(key),
       onNearChange: setNearKey,
-      onInteractBoss: () => setSelectedKey(queueHead(latest.current.model)?.key ?? null),
+      onInteractBoss: () => latest.current.select(queueHead(latest.current.model)?.key ?? null),
       labels: {
         room: (key) => latest.current.roomLabel(key),
         queue: (name) =>
@@ -117,6 +156,7 @@ export function OfficePage() {
     latest.current = {
       model,
       roomLabel,
+      select,
       approvalsLabel: gt("Approvals"),
       requestsLabel: gt("Requests"),
       meLabel: gt("You"),
@@ -131,6 +171,7 @@ export function OfficePage() {
       ? null
       : (model.placements.find((placement) => placement.key === selectedKey) ?? null);
   const selectedShell = selectedKey === null ? undefined : byKey.get(selectedKey);
+  const selectedOffice = selectedKey === null ? undefined : managerOfficeByKey.get(selectedKey);
   const near = nearKey === null ? undefined : byKey.get(nearKey);
 
   const switchMode = (next: "avatar" | "free") => {
@@ -203,20 +244,42 @@ export function OfficePage() {
               <T>Offices come from thread tags. Move an agent into a new office from its panel.</T>
             </p>
             {officeTags.map((tag) => (
-              <div key={tag} className="flex items-center justify-between gap-2">
-                <span className="truncate">{tag}</span>
-                <Button
-                  size="icon-sm"
-                  variant="ghost-destructive"
-                  aria-label={gt("Remove office {office}", { office: tag })}
-                  onClick={() =>
-                    void updateClientSettings({
-                      officeRoomTags: officeTags.filter((name) => name !== tag),
-                    })
-                  }
-                >
-                  <XIcon />
-                </Button>
+              <div key={tag} className="flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 flex-1 truncate">{tag}</span>
+                  {managers[tag] === undefined ? (
+                    <Button
+                      size="compact"
+                      variant="outline"
+                      onClick={() => setHiringFor(hiringFor === tag ? null : tag)}
+                    >
+                      <T>Hire a manager</T>
+                    </Button>
+                  ) : (
+                    <span className="truncate text-muted-foreground text-xs">
+                      {byKey.get(managers[tag])?.title}
+                    </span>
+                  )}
+                  <Button
+                    size="icon-sm"
+                    variant="ghost-destructive"
+                    aria-label={gt("Remove office {office}", { office: tag })}
+                    onClick={() =>
+                      void updateClientSettings({
+                        officeRoomTags: officeTags.filter((name) => name !== tag),
+                      })
+                    }
+                  >
+                    <XIcon />
+                  </Button>
+                </div>
+                {hiringFor === tag ? (
+                  <OfficeHireManager
+                    office={tag}
+                    managers={managers}
+                    onDone={() => setHiringFor(null)}
+                  />
+                ) : null}
               </div>
             ))}
           </aside>
@@ -238,6 +301,25 @@ export function OfficePage() {
               setDeferredKeys([...deferredKeys.filter((candidate) => candidate !== key), key]);
               close();
             }}
+            {...(selectedOffice === undefined
+              ? {}
+              : {
+                  manager: {
+                    office: selectedOffice,
+                    overdue: (
+                      overdueByManager.find((reminder) => reminder.managerKey === selected.key)
+                        ?.overdueKeys ?? []
+                    ).map((key) => ({ key, title: byKey.get(key)?.title ?? key })),
+                    onFire: () => {
+                      const { [selectedOffice]: _fired, ...rest } = managers;
+                      void updateClientSettings({ officeManagers: rest });
+                    },
+                    onSelectAgent: (key: string) => {
+                      setSelectedKey(key);
+                      rendererRef.current?.focusAgent(key);
+                    },
+                  },
+                })}
           />
         ) : null}
 

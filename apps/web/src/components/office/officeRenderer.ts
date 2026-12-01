@@ -79,6 +79,7 @@ const ROOM_FLOORS: Record<string, PropSprite> = {
 const floorFor = (key: OfficeRoomKey) => ROOM_FLOORS[key] ?? PROP_SHEETS.floorWood;
 
 const slotKindFor = (room: OfficeRoomKey, placement: OfficePlacement): OfficeSlot["kind"] => {
+  if (placement.role === "manager" && placement.queue === null) return "managerDesk";
   switch (placement.pose) {
     case "queue":
       return "queue";
@@ -223,7 +224,7 @@ export function createOfficeRenderer(
       result.set(agent.key, {
         slotId: chosen.id,
         slot: chosen.slot,
-        seated: kind === "desk" || kind === "machine",
+        seated: kind === "desk" || kind === "machine" || kind === "managerDesk",
       });
     }
     for (const agent of agents) {
@@ -673,18 +674,19 @@ export function createOfficeRenderer(
           drawBubble(centerX + 20, sy(actor.y) + 2, "✚", "#fecaca", "#7f1d1d");
         continue;
       }
+      const manager = placement.role === "manager";
       drawTag(
         centerX,
         feetY + 4,
-        agent.label,
-        agent.isSubagent ? "rgba(76,29,149,.88)" : "rgba(15,16,20,.82)",
+        manager ? `★ ${agent.label}` : agent.label,
+        manager ? "#a16207" : agent.isSubagent ? "rgba(76,29,149,.88)" : "rgba(15,16,20,.82)",
       );
       if (placement.queue !== null) {
         const approval = placement.queue.name === "approvals";
         drawBubble(
           centerX - 26 * zoom,
           feetY - 22 * zoom,
-          `${placement.queue.position} ${approval ? "!" : "?"}`,
+          `${placement.queue.position} ${placement.marker === "reminder" ? "⏰" : approval ? "!" : "?"}`,
           approval ? "#fca5a5" : "#fde68a",
           approval ? "#450a0a" : "#422006",
         );

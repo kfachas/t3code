@@ -1,7 +1,7 @@
 import type { OfficeQueueName, OfficeRoomKey } from "./officeModel";
 
 export type TileKind = "void" | "wall" | "hall" | "floor";
-export type SlotKind = "desk" | "machine" | "bed" | "cot" | "queue" | "bossDesk";
+export type SlotKind = "desk" | "machine" | "bed" | "cot" | "queue" | "bossDesk" | "managerDesk";
 export type FurnitureKind = "desk" | "machine" | "bed" | "cot" | "bossDesk";
 
 export interface OfficeSlot {
@@ -59,19 +59,25 @@ interface Interior {
 const gridColumns = (count: number, spread: number, max: number) =>
   Math.min(max, Math.max(1, Math.ceil(Math.sqrt(count * spread))));
 
-function deskInterior(count: number, kind: "desk" | "machine"): Interior {
+function deskInterior(count: number, kind: "desk" | "machine", withManager = false): Interior {
   const seats = Math.max(count, MIN_SEATS);
   const columns = gridColumns(seats, 1.5, 6);
   const rows = Math.ceil(seats / columns);
+  const top = withManager ? 3 : 0;
   const slots: Array<OfficeSlot> = [];
   const furniture: Array<OfficeFurniture> = [];
+  if (withManager) {
+    const x = 1 + Math.floor((columns * 3 - 2) / 2);
+    slots.push({ x, y: 0, kind: "managerDesk" });
+    furniture.push({ kind: "bossDesk", x, y: 1, w: 2, h: 1 });
+  }
   for (let index = 0; index < seats; index++) {
     const x = 1 + (index % columns) * 3;
-    const y = Math.floor(index / columns) * 3;
+    const y = top + Math.floor(index / columns) * 3;
     slots.push({ x, y, kind });
     furniture.push({ kind, x, y: y + 1, w: 2, h: 1 });
   }
-  return { width: 1 + columns * 3, height: rows * 3, slots, furniture };
+  return { width: 1 + columns * 3, height: top + rows * 3, slots, furniture };
 }
 
 function bedInterior(count: number, kind: "bed" | "cot"): Interior {
@@ -117,8 +123,10 @@ function interiorFor(request: OfficeRoomRequest): Interior {
       return bedInterior(request.occupants, "cot");
     case "scheduled":
       return deskInterior(request.occupants, "machine");
-    default:
+    case "open":
       return deskInterior(request.occupants, "desk");
+    default:
+      return deskInterior(request.occupants, "desk", true);
   }
 }
 

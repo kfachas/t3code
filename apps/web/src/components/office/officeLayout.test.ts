@@ -32,6 +32,19 @@ describe("buildOfficeLayout", () => {
     expect(boss.slots.filter((slot) => slot.kind === "bossDesk")).toHaveLength(1);
   });
 
+  it("gives every group office one manager desk", () => {
+    const layout = buildOfficeLayout([
+      { key: "group:paie", occupants: 3 },
+      { key: "open", occupants: 3 },
+    ]);
+    const desks = (key: string) =>
+      layout.rooms
+        .find((room) => room.key === key)!
+        .slots.filter((slot) => slot.kind === "managerDesk");
+    expect(desks("group:paie")).toHaveLength(1);
+    expect(desks("open")).toHaveLength(0);
+  });
+
   it("never overlaps two rooms and keeps every room inside the map", () => {
     const layout = buildOfficeLayout(sampleRooms);
     for (const room of layout.rooms) {

@@ -27,6 +27,12 @@ export function OfficeAgentPanel(props: {
   readonly officeTags: ReadonlyArray<string>;
   readonly onClose: () => void;
   readonly onDefer: (key: string) => void;
+  readonly manager?: {
+    readonly office: string;
+    readonly overdue: ReadonlyArray<{ readonly key: string; readonly title: string }>;
+    readonly onFire: () => void;
+    readonly onSelectAgent: (key: string) => void;
+  };
 }) {
   const { shell, placement, officeTags } = props;
   const gt = useGT();
@@ -125,7 +131,26 @@ export function OfficeAgentPanel(props: {
         </Button>
       ) : null}
 
-      {queue?.name === "requests" ? (
+      {props.manager !== undefined && props.manager.overdue.length > 0 ? (
+        <div className="flex flex-col gap-1">
+          <p className="text-muted-foreground text-xs">
+            <T>Still waiting for you in this office</T>
+          </p>
+          {props.manager.overdue.map((entry) => (
+            <Button
+              key={entry.key}
+              size="compact"
+              variant="outline"
+              className="justify-start"
+              onClick={() => props.manager?.onSelectAgent(entry.key)}
+            >
+              {entry.title}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+
+      {queue?.name === "requests" && placement.marker !== "reminder" ? (
         <Button onClick={openThread}>
           <T>Answer in the thread</T>
         </Button>
@@ -174,6 +199,12 @@ export function OfficeAgentPanel(props: {
       <Button variant="outline" onClick={openThread}>
         <T>Open the thread</T>
       </Button>
+
+      {props.manager !== undefined ? (
+        <Button variant="ghost-destructive" size="compact" onClick={props.manager.onFire}>
+          <T>Remove the manager role</T>
+        </Button>
+      ) : null}
 
       <div className="flex flex-col gap-2 border-border border-t pt-3">
         <p className="text-muted-foreground text-xs">
