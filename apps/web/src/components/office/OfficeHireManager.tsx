@@ -11,7 +11,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { Button } from "../ui/button";
 import { END_OF_DAY_PROMPT, MANAGER_BRIEF } from "./officeManagers";
-import { MANAGER_TAG, officeTagOf } from "./officeTags";
+import { isValidOfficeName, MANAGER_TAG, officeTagOf } from "./officeTags";
 
 const isThreadTag = Schema.is(ThreadTag);
 const END_OF_DAY_TIME = "18:00";
@@ -48,8 +48,7 @@ export function OfficeHireManager(props: {
     : undefined;
 
   const hire = async () => {
-    if (project === undefined || template === undefined || !isThreadTag(officeTagOf(props.office)))
-      return;
+    if (project === undefined || template === undefined || !isValidOfficeName(props.office)) return;
     setBusy(true);
     setError(null);
     const environmentId = project.environmentId;

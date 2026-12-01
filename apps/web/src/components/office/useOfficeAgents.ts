@@ -93,6 +93,7 @@ export function useOfficeAgents(): {
       tags: shell.source.tags ?? [],
       createdAt: shell.createdAt,
       hidden: inputs[index]!.hidden,
+      archived: shell.archivedAt !== null,
     })),
   );
   return { inputs, byKey, offices, scheduledTasks };

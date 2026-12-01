@@ -16,7 +16,13 @@ import { ChildApproval } from "../chat/ChildThreadApprovals";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import type { OfficePlacement } from "./officeModel";
-import { officeNamesOf, officeTagOf } from "./officeTags";
+import {
+  isValidOfficeName,
+  MANAGER_TAG,
+  OFFICE_NAME_MAX_LENGTH,
+  officeMoveChanges,
+  officeNamesOf,
+} from "./officeTags";
 
 const isThreadTag = Schema.is(ThreadTag);
 
@@ -92,19 +98,23 @@ export function OfficeAgentPanel(props: {
         })
       : Promise.resolve(null);
 
-  const moveTo = async (target: string) => {
-    const name = target.trim();
-    if (!isThreadTag(officeTagOf(name))) return;
-    for (const previous of currentOffices) {
-      if (previous !== name) await tag(officeTagOf(previous), false);
+  const applyMove = async (target: string | null) => {
+    const changes = officeMoveChanges(threadTags, target);
+    const dropsManager = changes.some((change) => change.tag === MANAGER_TAG);
+    if (dropsManager && props.manager !== undefined) await props.manager.onFire();
+    for (const change of changes) {
+      if (change.tag === MANAGER_TAG && props.manager !== undefined) continue;
+      await tag(change.tag, change.tagged);
     }
-    if (!currentOffices.includes(name)) await tag(officeTagOf(name), true);
+  };
+
+  const moveTo = async (target: string) => {
+    if (!isValidOfficeName(target)) return;
+    await applyMove(target.trim());
     setOffice("");
   };
 
-  const leaveOffice = async () => {
-    for (const previous of currentOffices) await tag(officeTagOf(previous), false);
-  };
+  const leaveOffice = () => applyMove(null);
 
   return (
     <aside className="pointer-events-auto absolute top-14 right-3 z-10 flex max-h-[calc(100%-4.5rem)] w-80 flex-col gap-3 overflow-y-auto rounded-xl border border-border bg-popover p-3 text-sm shadow-lg">
@@ -231,15 +241,11 @@ export function OfficeAgentPanel(props: {
         >
           <Input
             value={office}
-            maxLength={64}
+            maxLength={OFFICE_NAME_MAX_LENGTH}
             placeholder={gt("New office…")}
             onChange={(event) => setOffice(event.currentTarget.value)}
           />
-          <Button
-            type="submit"
-            variant="outline"
-            disabled={!isThreadTag(officeTagOf(office.trim()))}
-          >
+          <Button type="submit" variant="outline" disabled={!isValidOfficeName(office)}>
             <T>Move</T>
           </Button>
         </form>
