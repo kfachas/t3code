@@ -5919,7 +5919,10 @@ describe("OrchestratorMcpService thread list", () => {
   const shells = [
     shell("thread:a-snoozed", "project:a", true),
     shell("thread:a-awake", "project:a", false),
-    shell("thread:b-snoozed", "project:b", true, true, true),
+    {
+      ...shell("thread:b-snoozed", "project:b", true, true, true),
+      tags: ["bureau/paie", "manager"],
+    },
     {
       ...shell("thread:a-awaiting-command", "project:a", false),
       activityRunStatus: null,
@@ -5994,6 +5997,20 @@ describe("OrchestratorMcpService thread list", () => {
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
       ),
     ),
+  );
+
+  it.effect("lists each thread's tags", () =>
+    Effect.gen(function* () {
+      const mcp = yield* OrchestratorMcpService.OrchestratorMcpService;
+      const listed = yield* mcp.listThreads(client, { allProjects: true, snoozed: true });
+      assert.deepStrictEqual(
+        listed.threads.map((thread) => [thread.threadId, thread.tags]),
+        [
+          ["thread:a-snoozed", []],
+          ["thread:b-snoozed", ["bureau/paie", "manager"]],
+        ],
+      );
+    }).pipe(Effect.provide(service)),
   );
 
   it.effect("lists snoozed threads across every project with allProjects", () =>

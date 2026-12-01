@@ -684,6 +684,70 @@ it.effect("rejects an unknown organize target instead of archiving the calling t
   );
 });
 
+const organizeWithMock = (argumentsValue: Record<string, unknown>, dispatched: Array<unknown>) =>
+  Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    return yield* server
+      .callTool({ name: "t3_thread_organize", arguments: argumentsValue })
+      .pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+        Effect.provideService(McpSchema.McpServerClient, client),
+      );
+  }).pipe(
+    Effect.provide(
+      layerThreadToolkit.pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provide(NodeCrypto.layer),
+        Layer.provide(
+          Layer.mock(ThreadManagement.ThreadManagementService)({
+            getThreadShell: (id) => Effect.succeed(McpToolAccessTestkit.liveThreadShell(id)),
+            getProjectThreadRecords: ({ threadId: id }) =>
+              Effect.succeed(
+                McpToolAccessTestkit.idleThreadProjection(McpToolAccessTestkit.liveThreadShell(id)),
+              ),
+            dispatch: (command) => {
+              dispatched.push(command);
+              return Effect.succeed({ sequence: 1 } as never);
+            },
+          }),
+        ),
+      ),
+    ),
+  );
+
+it.effect("tags a thread through t3_thread_organize", () => {
+  const dispatched: Array<unknown> = [];
+  return organizeWithMock({ action: "tag", tag: "bureau/paie" }, dispatched).pipe(
+    Effect.map((result) => {
+      expect(result.isError).not.toBe(true);
+      expect(dispatched).toMatchObject([
+        { type: "thread.tag.set", threadId, tag: "bureau/paie", tagged: true },
+      ]);
+    }),
+  );
+});
+
+it.effect("untags a thread through t3_thread_organize", () => {
+  const dispatched: Array<unknown> = [];
+  return organizeWithMock({ action: "untag", tag: "manager" }, dispatched).pipe(
+    Effect.map(() => {
+      expect(dispatched).toMatchObject([
+        { type: "thread.tag.set", threadId, tag: "manager", tagged: false },
+      ]);
+    }),
+  );
+});
+
+it.effect("refuses tag without a tag", () => {
+  const dispatched: Array<unknown> = [];
+  return organizeWithMock({ action: "tag" }, dispatched).pipe(
+    Effect.map((result) => {
+      expect(dispatched).toEqual([]);
+      expect(declaredFailure(result)).toMatchObject({ code: "invalid_request" });
+    }),
+  );
+});
+
 it.effect("keeps unexpected handler defects private through the production registration", () =>
   Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
