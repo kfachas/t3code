@@ -1,0 +1,219 @@
+import { useAtomValue } from "@effect/atom-react";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { ThreadTag } from "@t3tools/contracts";
+import { useNavigate } from "@tanstack/react-router";
+import { T, useGT } from "gt-react";
+import { Schema } from "effect";
+import { XIcon } from "lucide-react";
+import { useState } from "react";
+
+import { updateClientSettings } from "../../hooks/useSettings";
+import { newMessageId } from "../../lib/utils";
+import { buildThreadRouteParams } from "../../threadRoutes";
+import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
+import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import { ChildApproval } from "../chat/ChildThreadApprovals";
+import { Button } from "../ui/button";
+import { Input } from "../ui/input";
+import type { OfficePlacement } from "./officeModel";
+
+const isThreadTag = Schema.is(ThreadTag);
+
+export function OfficeAgentPanel(props: {
+  readonly agentKey: string;
+  readonly shell: EnvironmentThreadShell;
+  readonly placement: OfficePlacement;
+  readonly officeTags: ReadonlyArray<string>;
+  readonly onClose: () => void;
+  readonly onDefer: (key: string) => void;
+}) {
+  const { shell, placement, officeTags } = props;
+  const gt = useGT();
+  const navigate = useNavigate();
+  const ref = scopeThreadRef(shell.environmentId, shell.id);
+  const pending = useAtomValue(environmentThreadDetails.pendingRequestsAtom(ref));
+  const startTurn = useOrchestrationCommand(threadEnvironment.startTurn);
+  const interruptTurn = useOrchestrationCommand(threadEnvironment.interruptTurn);
+  const setTag = useOrchestrationCommand(threadEnvironment.setTag);
+  const [message, setMessage] = useState("");
+  const [office, setOffice] = useState("");
+
+  const queue = placement.queue;
+  const threadTags = shell.source.tags ?? [];
+  const currentOffices = threadTags.filter((tag) => officeTags.includes(tag));
+  const approvals = queue?.name === "approvals" ? (pending?.approvals ?? []) : [];
+
+  const statusLabel = (() => {
+    if (queue?.name === "approvals") return gt("Waiting for your approval");
+    if (queue?.name === "requests") return gt("Waiting for your answer");
+    switch (placement.pose) {
+      case "work":
+        return placement.marker === "blocked" ? gt("Blocked by a subagent") : gt("Working");
+      case "sleep":
+        return placement.marker === "offline" ? gt("Offline") : gt("Sleeping");
+      case "hurt":
+        return gt("Failed");
+      default:
+        return gt("Waiting for guest messages");
+    }
+  })();
+
+  const openThread = () =>
+    void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) });
+
+  const send = async () => {
+    const text = message.trim();
+    if (text === "") return;
+    const result = await startTurn({
+      environmentId: shell.environmentId,
+      input: {
+        threadId: shell.id,
+        message: { messageId: newMessageId(), role: "user", text, attachments: [] },
+        runtimeMode: shell.runtimeMode,
+        interactionMode: shell.interactionMode,
+        dispatchMode: "queue",
+      },
+    });
+    if (result._tag === "Success") setMessage("");
+  };
+
+  const tag = (value: string, tagged: boolean) =>
+    isThreadTag(value)
+      ? setTag({
+          environmentId: shell.environmentId,
+          input: { threadId: shell.id, tag: value, tagged },
+        })
+      : Promise.resolve(null);
+
+  const moveTo = async (target: string) => {
+    const name = target.trim();
+    if (!isThreadTag(name)) return;
+    if (!officeTags.includes(name))
+      await updateClientSettings({ officeRoomTags: [...officeTags, name] });
+    for (const previous of currentOffices) if (previous !== name) await tag(previous, false);
+    if (!threadTags.includes(name)) await tag(name, true);
+    setOffice("");
+  };
+
+  const leaveOffice = async () => {
+    for (const previous of currentOffices) await tag(previous, false);
+  };
+
+  return (
+    <aside className="pointer-events-auto absolute top-14 right-3 z-10 flex max-h-[calc(100%-4.5rem)] w-80 flex-col gap-3 overflow-y-auto rounded-xl border border-border bg-popover p-3 text-sm shadow-lg">
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate font-medium">{shell.title}</h2>
+          <p className="text-muted-foreground text-xs">{statusLabel}</p>
+        </div>
+        <Button size="icon-sm" variant="ghost" aria-label={gt("Close")} onClick={props.onClose}>
+          <XIcon />
+        </Button>
+      </div>
+
+      {approvals.map((approval) => (
+        <ChildApproval
+          key={approval.requestId}
+          entry={{ thread: ref, title: shell.title, approval }}
+        />
+      ))}
+
+      {queue?.name === "approvals" && approvals.length === 0 && shell.hasActionableProposedPlan ? (
+        <Button onClick={openThread}>
+          <T>Review the plan</T>
+        </Button>
+      ) : null}
+
+      {queue?.name === "requests" ? (
+        <Button onClick={openThread}>
+          <T>Answer in the thread</T>
+        </Button>
+      ) : null}
+
+      {queue === null ? (
+        <form
+          className="flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void send();
+          }}
+        >
+          <Input
+            value={message}
+            maxLength={4000}
+            placeholder={gt("Send a message…")}
+            onChange={(event) => setMessage(event.currentTarget.value)}
+          />
+          <Button type="submit" disabled={message.trim() === ""}>
+            <T>Send</T>
+          </Button>
+        </form>
+      ) : null}
+
+      {placement.pose === "work" ? (
+        <Button
+          variant="outline"
+          onClick={() =>
+            void interruptTurn({
+              environmentId: shell.environmentId,
+              input: { threadId: shell.id },
+            })
+          }
+        >
+          <T>Interrupt</T>
+        </Button>
+      ) : null}
+
+      {queue !== null ? (
+        <Button variant="outline" onClick={() => props.onDefer(props.agentKey)}>
+          <T>Later (back of the line)</T>
+        </Button>
+      ) : null}
+
+      <Button variant="outline" onClick={openThread}>
+        <T>Open the thread</T>
+      </Button>
+
+      <div className="flex flex-col gap-2 border-border border-t pt-3">
+        <p className="text-muted-foreground text-xs">
+          <T>Office</T>
+        </p>
+        <div className="flex flex-wrap gap-1">
+          {officeTags.map((name) => (
+            <Button
+              key={name}
+              size="compact"
+              variant={currentOffices.includes(name) ? "default" : "outline"}
+              onClick={() => void moveTo(name)}
+            >
+              {name}
+            </Button>
+          ))}
+        </div>
+        <form
+          className="flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void moveTo(office);
+          }}
+        >
+          <Input
+            value={office}
+            maxLength={64}
+            placeholder={gt("New office…")}
+            onChange={(event) => setOffice(event.currentTarget.value)}
+          />
+          <Button type="submit" variant="outline" disabled={!isThreadTag(office.trim())}>
+            <T>Move</T>
+          </Button>
+        </form>
+        {currentOffices.length > 0 ? (
+          <Button variant="ghost-muted" size="compact" onClick={() => void leaveOffice()}>
+            <T>Leave the office</T>
+          </Button>
+        ) : null}
+      </div>
+    </aside>
+  );
+}
