@@ -1,0 +1,102 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import { buildOfficeLayout } from "./officeLayout";
+import { findPath } from "./officePath";
+
+const sampleRooms = [
+  { key: "boss", occupants: 0, queues: { approvals: 2, requests: 1 } },
+  { key: "group:paie", occupants: 5 },
+  { key: "group:infra", occupants: 1 },
+  { key: "open", occupants: 9 },
+  { key: "scheduled", occupants: 2 },
+  { key: "dorm", occupants: 12 },
+  { key: "infirmary", occupants: 1 },
+] as const;
+
+describe("buildOfficeLayout", () => {
+  it("gives every room enough slots for its occupants", () => {
+    const layout = buildOfficeLayout([{ key: "dorm", occupants: 60 }]);
+    const dorm = layout.rooms.find((room) => room.key === "dorm");
+    expect(dorm?.slots.filter((slot) => slot.kind === "bed").length).toBeGreaterThanOrEqual(60);
+  });
+
+  it("gives the boss room one queue lane per queue long enough for its size", () => {
+    const layout = buildOfficeLayout([
+      { key: "boss", occupants: 0, queues: { approvals: 15, requests: 4 } },
+    ]);
+    const boss = layout.rooms.find((room) => room.key === "boss")!;
+    const lane = (name: string) =>
+      boss.slots.filter((slot) => slot.kind === "queue" && slot.queue === name);
+    expect(lane("approvals")).toHaveLength(15);
+    expect(lane("requests")).toHaveLength(4);
+    expect(boss.slots.filter((slot) => slot.kind === "bossDesk")).toHaveLength(1);
+  });
+
+  it("never overlaps two rooms and keeps every room inside the map", () => {
+    const layout = buildOfficeLayout(sampleRooms);
+    for (const room of layout.rooms) {
+      expect(room.rect.x).toBeGreaterThanOrEqual(0);
+      expect(room.rect.y).toBeGreaterThanOrEqual(0);
+      expect(room.rect.x + room.rect.w).toBeLessThanOrEqual(layout.cols);
+      expect(room.rect.y + room.rect.h).toBeLessThanOrEqual(layout.rows);
+    }
+    layout.rooms.forEach((left, index) => {
+      for (const right of layout.rooms.slice(index + 1)) {
+        const apart =
+          left.rect.x + left.rect.w <= right.rect.x ||
+          right.rect.x + right.rect.w <= left.rect.x ||
+          left.rect.y + left.rect.h <= right.rect.y ||
+          right.rect.y + right.rect.h <= left.rect.y;
+        expect(apart).toBe(true);
+      }
+    });
+  });
+
+  it("connects every room door to every other one", () => {
+    const layout = buildOfficeLayout(sampleRooms);
+    for (const from of layout.rooms) {
+      for (const to of layout.rooms) {
+        expect(findPath(layout, from.door, to.door)).not.toBeNull();
+      }
+    }
+  });
+
+  it("can walk from the door to every slot of a room", () => {
+    const layout = buildOfficeLayout(sampleRooms);
+    for (const room of layout.rooms) {
+      for (const slot of room.slots) {
+        expect(findPath(layout, room.door, slot)).not.toBeNull();
+      }
+    }
+  });
+});
+
+describe("findPath", () => {
+  const layout = buildOfficeLayout(sampleRooms);
+  const open = layout.rooms.find((room) => room.key === "open")!;
+
+  it("finds a path from a non-integer position to a slot", () => {
+    const start = { x: open.door.x + 0.4, y: open.door.y - 0.4 };
+    const target = open.slots[0]!;
+    const path = findPath(layout, start, target);
+    expect(path).not.toBeNull();
+    expect(path?.at(-1)).toEqual({ x: target.x, y: target.y });
+  });
+
+  it("returns an empty path when already there", () => {
+    expect(findPath(layout, open.door, open.door)).toEqual([]);
+  });
+
+  it("returns null for an unreachable cell", () => {
+    expect(findPath(layout, open.door, { x: open.rect.x, y: open.rect.y })).toBeNull();
+  });
+
+  it("moves one cell at a time", () => {
+    const path = findPath(layout, open.door, open.slots.at(-1)!)!;
+    let previous = open.door;
+    for (const step of path) {
+      expect(Math.abs(step.x - previous.x) + Math.abs(step.y - previous.y)).toBe(1);
+      previous = step;
+    }
+  });
+});
