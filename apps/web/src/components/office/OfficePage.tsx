@@ -137,9 +137,7 @@ export function OfficePage() {
         room: (key) => latest.current.roomLabel(key),
         queue: (name) =>
           name === "approvals" ? latest.current.approvalsLabel : latest.current.requestsLabel,
-        get me() {
-          return latest.current.meLabel;
-        },
+        me: () => latest.current.meLabel,
       },
     });
     rendererRef.current = renderer;
@@ -311,8 +309,11 @@ export function OfficePage() {
                         ?.overdueKeys ?? []
                     ).map((key) => ({ key, title: byKey.get(key)?.title ?? key })),
                     onFire: () => {
-                      const { [selectedOffice]: _fired, ...rest } = managers;
-                      void updateClientSettings({ officeManagers: rest });
+                      void updateClientSettings({
+                        officeManagers: Object.fromEntries(
+                          Object.entries(managers).filter(([tag]) => tag !== selectedOffice),
+                        ),
+                      });
                     },
                     onSelectAgent: (key: string) => {
                       setSelectedKey(key);

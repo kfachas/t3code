@@ -34,7 +34,7 @@ export interface OfficeRendererOptions {
   readonly labels: {
     readonly room: (key: OfficeRoomKey) => string;
     readonly queue: (name: OfficeQueueName) => string;
-    readonly me: string;
+    readonly me: () => string;
   };
 }
 
@@ -705,7 +705,7 @@ export function createOfficeRenderer(
       }
     }
     if (mode === "avatar" && avatar !== null)
-      drawTag(sx(me.x + 0.5), sy(me.y + FEET_OFFSET) + 4, options.labels.me, "#2563eb");
+      drawTag(sx(me.x + 0.5), sy(me.y + FEET_OFFSET) + 4, options.labels.me(), "#2563eb");
   };
 
   const frame = (now: number) => {
