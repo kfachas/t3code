@@ -13352,5 +13352,6 @@
   "b7154f4f6fbc4f51": "Project of the manager",
   "5583571bdc5d8832": "Start one thread in this project first: the manager reuses its model and permissions.",
   "0018b69153c92ec8": "Hire the manager",
-  "91710a1bb8017d6b": "Hire a manager"
+  "91710a1bb8017d6b": "Hire a manager",
+  "7c79901dfd745333": "The manager thread was created but could not join the office."
 }

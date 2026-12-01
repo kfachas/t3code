@@ -1,9 +1,10 @@
 import type { CharacterAppearance } from "./officeAppearance";
 import { observeResize } from "../../lib/observeResize";
 import { appearanceKey, composeCharacter, loadImage } from "./officeCharacters";
-import type { OfficeFurniture, OfficeLayout, OfficeRoomLayout, OfficeSlot } from "./officeLayout";
+import type { OfficeFurniture, OfficeLayout, OfficeRoomLayout } from "./officeLayout";
 import type { OfficePlacement, OfficeQueueName, OfficeRoomKey } from "./officeModel";
-import { findPath, type GridPoint } from "./officePath";
+import { findPath, nearestWalkable, type GridPoint } from "./officePath";
+import { assignOfficeSlots } from "./officeSlots";
 import { PROP_SHEETS, type PropSprite } from "./officeSprites";
 
 export type OfficeMode = "avatar" | "free";
@@ -77,20 +78,6 @@ const ROOM_FLOORS: Record<string, PropSprite> = {
 };
 
 const floorFor = (key: OfficeRoomKey) => ROOM_FLOORS[key] ?? PROP_SHEETS.floorWood;
-
-const slotKindFor = (room: OfficeRoomKey, placement: OfficePlacement): OfficeSlot["kind"] => {
-  if (placement.role === "manager" && placement.queue === null) return "managerDesk";
-  switch (placement.pose) {
-    case "queue":
-      return "queue";
-    case "sleep":
-      return "bed";
-    case "hurt":
-      return "cot";
-    default:
-      return room === "scheduled" ? "machine" : "desk";
-  }
-};
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
@@ -174,72 +161,6 @@ export function createOfficeRenderer(
       .find((room) => room.key === "boss")
       ?.slots.find((slot) => slot.kind === "bossDesk") ?? null;
 
-  const assignSlots = (agents: ReadonlyArray<OfficeSceneAgent>) => {
-    if (layout === null)
-      return new Map<string, { slotId: string; slot: GridPoint; seated: boolean }>();
-    const taken = new Set<string>();
-    const result = new Map<string, { slotId: string; slot: GridPoint; seated: boolean }>();
-    const slotsOf = (room: OfficeRoomKey, kind: OfficeSlot["kind"], queue?: OfficeQueueName) =>
-      (layout?.rooms.find((candidate) => candidate.key === room)?.slots ?? [])
-        .map((slot, index) => ({ slot, id: `${room}:${index}` }))
-        .filter(({ slot }) => slot.kind === kind && (queue === undefined || slot.queue === queue));
-
-    const primary = agents.filter((agent) => agent.placement.besideKey === null);
-    const ordered = [
-      ...primary.filter((agent) => {
-        const actor = actors.get(agent.key);
-        return (
-          actor?.slotId?.startsWith(`${agent.placement.room}:`) === true &&
-          agent.placement.queue === null
-        );
-      }),
-      ...primary.filter((agent) => {
-        const actor = actors.get(agent.key);
-        return !(
-          actor?.slotId?.startsWith(`${agent.placement.room}:`) === true &&
-          agent.placement.queue === null
-        );
-      }),
-    ];
-    for (const agent of ordered) {
-      const { placement } = agent;
-      const kind = slotKindFor(placement.room, placement);
-      if (placement.queue !== null) {
-        const lane = slotsOf("boss", "queue", placement.queue.name);
-        const chosen = lane[Math.min(placement.queue.position, lane.length) - 1];
-        if (chosen !== undefined) {
-          taken.add(chosen.id);
-          result.set(agent.key, { slotId: chosen.id, slot: chosen.slot, seated: false });
-        }
-        continue;
-      }
-      const candidates = slotsOf(placement.room, kind);
-      const previous = actors.get(agent.key)?.slotId;
-      const kept = candidates.find(
-        (candidate) => candidate.id === previous && !taken.has(candidate.id),
-      );
-      const chosen = kept ?? candidates.find((candidate) => !taken.has(candidate.id));
-      if (chosen === undefined) continue;
-      taken.add(chosen.id);
-      result.set(agent.key, {
-        slotId: chosen.id,
-        slot: chosen.slot,
-        seated: kind === "desk" || kind === "machine" || kind === "managerDesk",
-      });
-    }
-    for (const agent of agents) {
-      if (agent.placement.besideKey === null) continue;
-      const parent = result.get(agent.placement.besideKey);
-      if (parent === undefined) continue;
-      result.set(agent.key, {
-        slotId: `${parent.slotId}:beside:${agent.key}`,
-        slot: { x: parent.slot.x + 2, y: parent.slot.y },
-        seated: false,
-      });
-    }
-    return result;
-  };
-
   const placeCamera = (x: number, y: number) => {
     camera.x = (x + 0.5) * TILE - width / 2 / zoom;
     camera.y = (y + 0.5) * TILE - height / 2 / zoom;
@@ -260,6 +181,13 @@ export function createOfficeRenderer(
           roomAt[y * layout.cols + x] = room;
       }
     }
+    if (me.placed && !walkable(me.x, me.y)) {
+      const snapped = bossDesk() ?? nearestWalkable(layout, me);
+      if (snapped !== null) {
+        me.x = snapped.x;
+        me.y = snapped.y;
+      }
+    }
     if (!me.placed) {
       const desk = bossDesk();
       if (desk !== null) {
@@ -269,7 +197,11 @@ export function createOfficeRenderer(
         placeCamera(me.x, me.y);
       }
     }
-    const assigned = assignSlots(scene.agents);
+    const assigned = assignOfficeSlots(
+      layout,
+      scene.agents.map((agent) => agent.placement),
+      new Map([...actors].map(([key, actor]) => [key, actor.slotId])),
+    );
     const present = new Set(scene.agents.map((agent) => agent.key));
     for (const key of actors.keys()) if (!present.has(key)) actors.delete(key);
     for (const agent of scene.agents) {
@@ -300,6 +232,14 @@ export function createOfficeRenderer(
         actor.target.y === target.slot.y;
       if (sameTarget) continue;
       actor.target = target.slot;
+      if (!walkable(actor.x, actor.y) && layout !== null) {
+        const snapped = nearestWalkable(layout, actor);
+        if (snapped !== null) {
+          actor.x = snapped.x;
+          actor.y = snapped.y;
+          actor.path = [];
+        }
+      }
       const path = layout === null ? null : findPath(layout, actor, target.slot);
       if (path === null) {
         actor.x = target.slot.x;

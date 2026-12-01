@@ -13344,5 +13344,6 @@
   "b7154f4f6fbc4f51": "Projet du manager",
   "5583571bdc5d8832": "Lance d'abord un thread dans ce projet : le manager reprend son modèle et ses permissions.",
   "0018b69153c92ec8": "Embaucher le manager",
-  "91710a1bb8017d6b": "Embaucher un manager"
+  "91710a1bb8017d6b": "Embaucher un manager",
+  "7c79901dfd745333": "Le thread du manager a été créé mais n'a pas pu rejoindre le bureau."
 }

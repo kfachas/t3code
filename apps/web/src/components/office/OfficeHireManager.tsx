@@ -21,7 +21,7 @@ const WORKDAYS = [1, 2, 3, 4, 5];
 export function OfficeHireManager(props: {
   readonly office: string;
   readonly managers: Readonly<Record<string, string>>;
-  readonly onDone: () => void;
+  readonly onDone: (warning: string | null) => void;
 }) {
   const gt = useGT();
   const projects = useProjects();
@@ -88,7 +88,27 @@ export function OfficeHireManager(props: {
       setBusy(false);
       return;
     }
-    await setTag({ environmentId, input: { threadId, tag: props.office, tagged: true } });
+    const tagged = await setTag({
+      environmentId,
+      input: { threadId, tag: props.office, tagged: true },
+    });
+    if (tagged._tag === "Failure") {
+      setError(gt("The manager thread was created but could not join the office."));
+      setBusy(false);
+      return;
+    }
+    try {
+      await updateClientSettings({
+        officeManagers: {
+          ...props.managers,
+          [props.office]: scopedThreadKey(scopeThreadRef(environmentId, threadId)),
+        },
+      });
+    } catch {
+      setError(gt("Could not hire the manager."));
+      setBusy(false);
+      return;
+    }
     const scheduled = await upsertTask({
       environmentId,
       input: {
@@ -103,16 +123,12 @@ export function OfficeHireManager(props: {
         ...modes,
       },
     });
-    if (scheduled._tag === "Failure")
-      setError(gt("The manager is hired, but its end-of-day task could not be scheduled."));
-    await updateClientSettings({
-      officeManagers: {
-        ...props.managers,
-        [props.office]: scopedThreadKey(scopeThreadRef(environmentId, threadId)),
-      },
-    });
     setBusy(false);
-    if (scheduled._tag === "Success") props.onDone();
+    props.onDone(
+      scheduled._tag === "Failure"
+        ? gt("The manager is hired, but its end-of-day task could not be scheduled.")
+        : null,
+    );
   };
 
   return (

@@ -47,6 +47,9 @@ const MAX_ROW_COLS = 64;
 const MIN_ROOM_WIDTH = 7;
 const MIN_SEATS = 2;
 const MIN_QUEUE = 3;
+const DESK_STEP = 4;
+const BED_STEP = 6;
+const QUEUE_STEP = 3;
 const BOSS_INTERIOR_WIDTH = 8;
 
 interface Interior {
@@ -56,11 +59,14 @@ interface Interior {
   readonly furniture: Array<OfficeFurniture>;
 }
 
+const stepUp = (count: number, minimum: number, step: number) =>
+  Math.ceil(Math.max(count, minimum) / step) * step;
+
 const gridColumns = (count: number, spread: number, max: number) =>
   Math.min(max, Math.max(1, Math.ceil(Math.sqrt(count * spread))));
 
 function deskInterior(count: number, kind: "desk" | "machine", withManager = false): Interior {
-  const seats = Math.max(count, MIN_SEATS);
+  const seats = stepUp(count, MIN_SEATS, DESK_STEP);
   const columns = gridColumns(seats, 1.5, 6);
   const rows = Math.ceil(seats / columns);
   const top = withManager ? 3 : 0;
@@ -81,7 +87,7 @@ function deskInterior(count: number, kind: "desk" | "machine", withManager = fal
 }
 
 function bedInterior(count: number, kind: "bed" | "cot"): Interior {
-  const beds = Math.max(count, MIN_SEATS);
+  const beds = stepUp(count, MIN_SEATS, BED_STEP);
   const columns = gridColumns(beds, 2, 10);
   const rows = Math.ceil(beds / columns);
   const slots: Array<OfficeSlot> = [];
@@ -107,7 +113,7 @@ function bossInterior(queues: Readonly<Record<OfficeQueueName, number>>): Interi
   }
   return {
     width: BOSS_INTERIOR_WIDTH,
-    height: 3 + Math.max(approvals, requests),
+    height: 3 + stepUp(Math.max(approvals, requests), MIN_QUEUE, QUEUE_STEP),
     slots,
     furniture: [{ kind: "bossDesk", x: 3, y: 1, w: 2, h: 1 }],
   };

@@ -49,3 +49,25 @@ export function findPath(
   }
   return null;
 }
+
+export function nearestWalkable(layout: OfficeLayout, point: GridPoint): GridPoint | null {
+  const origin = {
+    x: Math.min(layout.cols - 1, Math.max(0, Math.round(point.x))),
+    y: Math.min(layout.rows - 1, Math.max(0, Math.round(point.y))),
+  };
+  const seen = new Set<number>([origin.y * layout.cols + origin.x]);
+  const frontier: Array<GridPoint> = [origin];
+  for (let head = 0; head < frontier.length; head++) {
+    const current = frontier[head]!;
+    if (layout.walkable[current.y * layout.cols + current.x]) return current;
+    for (const step of STEPS) {
+      const next = { x: current.x + step.x, y: current.y + step.y };
+      if (next.x < 0 || next.y < 0 || next.x >= layout.cols || next.y >= layout.rows) continue;
+      const index = next.y * layout.cols + next.x;
+      if (seen.has(index)) continue;
+      seen.add(index);
+      frontier.push(next);
+    }
+  }
+  return null;
+}

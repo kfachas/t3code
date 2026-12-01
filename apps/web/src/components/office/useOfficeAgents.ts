@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ScheduledTaskId, ThreadId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 
 import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
@@ -15,6 +15,7 @@ import {
   resolveThreadLastVisitedAt,
   useSnoozeWakeClock,
 } from "../Sidebar.logic";
+import type { OfficeScheduledTask } from "./officeManagers";
 import type { OfficeAgentInput } from "./officeModel";
 
 const scheduledTasksAtom = environmentAtomList("web-office-scheduled-tasks", (environmentId) =>
@@ -27,18 +28,27 @@ const officeAgentKey = (environmentId: EnvironmentId, threadId: ThreadId) =>
 export function useOfficeAgents(): {
   readonly inputs: ReadonlyArray<OfficeAgentInput>;
   readonly byKey: ReadonlyMap<string, EnvironmentThreadShell>;
+  readonly scheduledTasks: ReadonlyArray<
+    OfficeScheduledTask & { readonly environmentId: EnvironmentId; readonly id: ScheduledTaskId }
+  >;
 } {
   const shells = useThreadShells();
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
   const environmentIds = [...new Set(shells.map((shell) => shell.environmentId))].toSorted();
   const scheduledQueries = useAtomValue(scheduledTasksAtom(environmentIdsKey(environmentIds)));
   const scheduledKeys = new Set<string>();
+  const scheduledTasks: Array<
+    OfficeScheduledTask & { readonly environmentId: EnvironmentId; readonly id: ScheduledTaskId }
+  > = [];
   scheduledQueries.forEach((query, index) => {
     const environmentId = environmentIds[index];
     const data = AsyncResult.getOrElse(query, () => null);
     if (environmentId === undefined || data === null) return;
     for (const task of data.tasks) {
-      if (task.threadId !== null) scheduledKeys.add(officeAgentKey(environmentId, task.threadId));
+      const threadKey =
+        task.threadId === null ? null : officeAgentKey(environmentId, task.threadId);
+      if (threadKey !== null) scheduledKeys.add(threadKey);
+      scheduledTasks.push({ environmentId, id: task.id, threadKey, enabled: task.enabled });
     }
   });
 
@@ -75,5 +85,5 @@ export function useOfficeAgents(): {
         effectiveSnoozed(shell, { now }),
     };
   });
-  return { inputs, byKey };
+  return { inputs, byKey, scheduledTasks };
 }

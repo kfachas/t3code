@@ -49,6 +49,20 @@ export function computeReminders(input: {
   return reminders;
 }
 
+export interface OfficeScheduledTask {
+  readonly environmentId: string;
+  readonly id: string;
+  readonly threadKey: string | null;
+  readonly enabled: boolean;
+}
+
+export function managerTasks<Task extends OfficeScheduledTask>(
+  tasks: ReadonlyArray<Task>,
+  managerKey: string,
+): ReadonlyArray<Task> {
+  return tasks.filter((task) => task.enabled && task.threadKey === managerKey);
+}
+
 export const MANAGER_BRIEF = (office: string) =>
   [
     `Tu es le manager du bureau « ${office} ».`,

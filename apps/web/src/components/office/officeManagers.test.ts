@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { computeReminders } from "./officeManagers";
+import { computeReminders, managerTasks } from "./officeManagers";
 import { buildOfficeModel, type OfficeAgentInput } from "./officeModel";
 
 const agent = (key: string, overrides: Partial<OfficeAgentInput> = {}): OfficeAgentInput => ({
@@ -111,5 +111,17 @@ describe("buildOfficeModel with managers", () => {
       marker: "reminder",
       queue: { name: "requests", position: 1 },
     });
+  });
+});
+
+describe("managerTasks", () => {
+  it("finds the enabled tasks bound to a manager thread", () => {
+    const tasks = [
+      { environmentId: "env", id: "t1", threadKey: "env:manager", enabled: true },
+      { environmentId: "env", id: "t2", threadKey: "env:manager", enabled: false },
+      { environmentId: "env", id: "t3", threadKey: "env:other", enabled: true },
+      { environmentId: "env", id: "t4", threadKey: null, enabled: true },
+    ];
+    expect(managerTasks(tasks, "env:manager").map((task) => task.id)).toEqual(["t1"]);
   });
 });

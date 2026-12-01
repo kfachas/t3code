@@ -5,13 +5,15 @@ import { useEffect, useRef, useState } from "react";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
+import { serverEnvironment } from "../../state/server";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { Kbd } from "../ui/kbd";
 import { SidebarInset } from "../ui/sidebar";
 import { OfficeAgentPanel } from "./OfficeAgentPanel";
 import { OfficeAvatarEditor } from "./OfficeAvatarEditor";
 import { OfficeHireManager } from "./OfficeHireManager";
-import { computeReminders } from "./officeManagers";
+import { computeReminders, managerTasks } from "./officeManagers";
 import { appearanceForSeed, DEFAULT_AVATAR, isAppearance } from "./officeAppearance";
 import { buildOfficeLayout, type OfficeRoomRequest } from "./officeLayout";
 import { buildOfficeModel, type OfficeModel, type OfficeRoomKey } from "./officeModel";
@@ -29,7 +31,8 @@ const queueHead = (model: OfficeModel) =>
 
 export function OfficePage() {
   const gt = useGT();
-  const { inputs, byKey } = useOfficeAgents();
+  const { inputs, byKey, scheduledTasks } = useOfficeAgents();
+  const setTaskEnabled = useAtomCommand(serverEnvironment.setScheduledTaskEnabled);
   const officeTags = useClientSettings((settings) => settings.officeRoomTags);
   const mode = useClientSettings((settings) => settings.officeMode);
   const storedAvatar = useClientSettings((settings) => settings.officeAvatar);
@@ -44,6 +47,7 @@ export function OfficePage() {
   const nowMinute = useNowMinute();
   const [acknowledged, setAcknowledged] = useState<Readonly<Record<string, string>>>({});
   const [hiringFor, setHiringFor] = useState<string | null>(null);
+  const [hireWarnings, setHireWarnings] = useState<Readonly<Record<string, string>>>({});
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<OfficeRenderer | null>(null);
 
@@ -172,6 +176,30 @@ export function OfficePage() {
   const selectedOffice = selectedKey === null ? undefined : managerOfficeByKey.get(selectedKey);
   const near = nearKey === null ? undefined : byKey.get(nearKey);
 
+  const managersWithout = (office: string) =>
+    Object.fromEntries(Object.entries(managers).filter(([tag]) => tag !== office));
+  const stopManagerTasks = async (office: string) => {
+    const managerKey = managers[office];
+    if (managerKey === undefined) return;
+    for (const task of managerTasks(scheduledTasks, managerKey)) {
+      await setTaskEnabled({
+        environmentId: task.environmentId,
+        input: { id: task.id, enabled: false },
+      });
+    }
+  };
+  const fireManager = async (office: string) => {
+    await stopManagerTasks(office);
+    await updateClientSettings({ officeManagers: managersWithout(office) });
+  };
+  const removeOffice = async (office: string) => {
+    await stopManagerTasks(office);
+    await updateClientSettings({
+      officeRoomTags: officeTags.filter((name) => name !== office),
+      officeManagers: managersWithout(office),
+    });
+  };
+
   const switchMode = (next: "avatar" | "free") => {
     void updateClientSettings({ officeMode: next });
     canvasRef.current?.focus();
@@ -262,20 +290,22 @@ export function OfficePage() {
                     size="icon-sm"
                     variant="ghost-destructive"
                     aria-label={gt("Remove office {office}", { office: tag })}
-                    onClick={() =>
-                      void updateClientSettings({
-                        officeRoomTags: officeTags.filter((name) => name !== tag),
-                      })
-                    }
+                    onClick={() => void removeOffice(tag)}
                   >
                     <XIcon />
                   </Button>
                 </div>
-                {hiringFor === tag ? (
+                {hireWarnings[tag] ? (
+                  <p className="text-destructive-foreground text-xs">{hireWarnings[tag]}</p>
+                ) : null}
+                {hiringFor === tag && managers[tag] === undefined ? (
                   <OfficeHireManager
                     office={tag}
                     managers={managers}
-                    onDone={() => setHiringFor(null)}
+                    onDone={(warning) => {
+                      setHiringFor(null);
+                      setHireWarnings({ ...hireWarnings, [tag]: warning ?? "" });
+                    }}
                   />
                 ) : null}
               </div>
@@ -308,13 +338,7 @@ export function OfficePage() {
                       overdueByManager.find((reminder) => reminder.managerKey === selected.key)
                         ?.overdueKeys ?? []
                     ).map((key) => ({ key, title: byKey.get(key)?.title ?? key })),
-                    onFire: () => {
-                      void updateClientSettings({
-                        officeManagers: Object.fromEntries(
-                          Object.entries(managers).filter(([tag]) => tag !== selectedOffice),
-                        ),
-                      });
-                    },
+                    onFire: () => void fireManager(selectedOffice),
                     onSelectAgent: (key: string) => {
                       setSelectedKey(key);
                       rendererRef.current?.focusAgent(key);

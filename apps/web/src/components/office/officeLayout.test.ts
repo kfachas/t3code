@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { buildOfficeLayout } from "./officeLayout";
-import { findPath } from "./officePath";
+import { findPath, nearestWalkable } from "./officePath";
 
 const sampleRooms = [
   { key: "boss", occupants: 0, queues: { approvals: 2, requests: 1 } },
@@ -43,6 +43,21 @@ describe("buildOfficeLayout", () => {
         .slots.filter((slot) => slot.kind === "managerDesk");
     expect(desks("group:paie")).toHaveLength(1);
     expect(desks("open")).toHaveLength(0);
+  });
+
+  it("keeps every room's geometry while its occupants change within a step", () => {
+    const rectOf = (rooms: Parameters<typeof buildOfficeLayout>[0], key: string) =>
+      buildOfficeLayout(rooms).rooms.find((room) => room.key === key)!.rect;
+    expect(rectOf([{ key: "dorm", occupants: 13 }], "dorm")).toEqual(
+      rectOf([{ key: "dorm", occupants: 15 }], "dorm"),
+    );
+    expect(rectOf([{ key: "group:paie", occupants: 3 }], "group:paie")).toEqual(
+      rectOf([{ key: "group:paie", occupants: 4 }], "group:paie"),
+    );
+    const boss = (approvals: number) => [
+      { key: "boss" as const, occupants: 0, queues: { approvals, requests: 1 } },
+    ];
+    expect(rectOf(boss(4), "boss")).toEqual(rectOf(boss(5), "boss"));
   });
 
   it("never overlaps two rooms and keeps every room inside the map", () => {
@@ -111,5 +126,28 @@ describe("findPath", () => {
       expect(Math.abs(step.x - previous.x) + Math.abs(step.y - previous.y)).toBe(1);
       previous = step;
     }
+  });
+});
+
+describe("nearestWalkable", () => {
+  const layout = buildOfficeLayout(sampleRooms);
+  const open = layout.rooms.find((room) => room.key === "open")!;
+  const isWalkable = (point: { x: number; y: number }) =>
+    layout.walkable[point.y * layout.cols + point.x] === true;
+
+  it("keeps a position that is already walkable", () => {
+    expect(nearestWalkable(layout, open.door)).toEqual(open.door);
+  });
+
+  it("moves a position stranded in a wall to a walkable cell next to it", () => {
+    const corner = { x: open.rect.x, y: open.rect.y };
+    const snapped = nearestWalkable(layout, corner)!;
+    expect(isWalkable(snapped)).toBe(true);
+    expect(Math.abs(snapped.x - corner.x) + Math.abs(snapped.y - corner.y)).toBeLessThanOrEqual(3);
+  });
+
+  it("brings back a position left outside a reflowed map", () => {
+    const snapped = nearestWalkable(layout, { x: layout.cols + 5, y: layout.rows + 5 });
+    expect(snapped === null ? false : isWalkable(snapped)).toBe(true);
   });
 });
