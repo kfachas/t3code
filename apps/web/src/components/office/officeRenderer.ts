@@ -1,7 +1,13 @@
 import type { CharacterAppearance } from "./officeAppearance";
 import { observeResize } from "../../lib/observeResize";
-import { appearanceKey, composeCharacter, loadImage } from "./officeCharacters";
-import type { OfficeFurniture, OfficeLayout, OfficeRoomLayout } from "./officeLayout";
+import { appearanceKey, ATLAS_ROWS, composeCharacter, loadImage } from "./officeCharacters";
+import type {
+  OfficeBreakSpot,
+  OfficeDecor,
+  OfficeFurniture,
+  OfficeLayout,
+  OfficeRoomLayout,
+} from "./officeLayout";
 import type { OfficePlacement, OfficeQueueName, OfficeRoomKey } from "./officeModel";
 import { findPath, nearestWalkable, type GridPoint } from "./officePath";
 import { assignOfficeSlots } from "./officeSlots";
@@ -15,6 +21,7 @@ export interface OfficeSceneAgent {
   readonly appearance: CharacterAppearance;
   readonly placement: OfficePlacement;
   readonly isSubagent: boolean;
+  readonly workingSince: string | null;
 }
 
 export interface OfficeRenderer {
@@ -43,6 +50,15 @@ const TILE = 32;
 const FRAME = 64;
 const WALK_FRAMES = 8;
 const WALK_FPS = 10;
+const IDLE_FRAMES = 3;
+const IDLE_FPS = 2;
+const ERRAND_CHANCE = 0.35;
+const ERRAND_DELAY: Range = [15, 45];
+const ERRAND_STAY: Range = [10, 25];
+const MINUTE_MS = 60_000;
+const NIGHT_START = 20;
+const NIGHT_END = 7;
+const DUSK_START = 18;
 const SPEED = 4;
 const AVATAR_SPEED = 4.5;
 const NEAR = 1.6;
@@ -50,6 +66,10 @@ const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 2;
 const SUBAGENT_SCALE = 0.75;
 const NAME_GAP = 17;
+const SEATED_DROP = 8;
+const HEAD_HEIGHT = 46;
+const SUBAGENT_HEAD_HEIGHT = 36;
+const DESK_LIFT = -0.3;
 const CLICK_SLOP = 4;
 const FEET_OFFSET = 0.8;
 const BACKGROUND = "#101218";
@@ -58,6 +78,15 @@ const FACING_UP = 0;
 const FACING_LEFT = 1;
 const FACING_DOWN = 2;
 const FACING_RIGHT = 3;
+
+type Range = readonly [number, number];
+type CharacterPose = "walk" | "idle" | "sit";
+
+interface Errand {
+  readonly spot: OfficeBreakSpot;
+  phase: "going" | "staying" | "returning";
+  until: number;
+}
 
 interface Actor {
   agent: OfficeSceneAgent;
@@ -68,13 +97,46 @@ interface Actor {
   slotId: string | null;
   target: GridPoint | null;
   seated: boolean;
+  errand: Errand | null;
+  nextErrandAt: number;
+  phase: number;
 }
+
+const between = ([low, high]: Range) => low + Math.random() * (high - low);
+
+const canWander = (agent: OfficeSceneAgent) =>
+  agent.placement.pose === "sleep" &&
+  agent.placement.marker !== "offline" &&
+  agent.placement.queue === null;
+
+const statusColor = (placement: OfficePlacement) => {
+  if (placement.queue !== null) return placement.queue.name === "approvals" ? "#f87171" : "#fbbf24";
+  if (placement.marker === "blocked") return "#fb923c";
+  if (placement.marker === "guest") return "#60a5fa";
+  if (placement.marker === "offline") return "#52525b";
+  switch (placement.pose) {
+    case "work":
+      return "#4ade80";
+    case "hurt":
+      return "#ef4444";
+    default:
+      return "#a1a1aa";
+  }
+};
+
+const ambientTint = (hours: number) => {
+  if (hours >= NIGHT_START || hours < NIGHT_END) return { fill: "rgba(12,18,52,.32)", lit: true };
+  if (hours >= DUSK_START) return { fill: "rgba(255,138,48,.10)", lit: false };
+  return null;
+};
+
+const GLOWING: ReadonlySet<OfficeDecor["sprite"]> = new Set(["wallLight", "lamp"]);
 
 const ROOM_FLOORS: Record<string, PropSprite> = {
   boss: PROP_SHEETS.floorBoss,
   open: PROP_SHEETS.floorTile,
   scheduled: PROP_SHEETS.floorCream,
-  infirmary: PROP_SHEETS.floorCream,
+  lounge: PROP_SHEETS.floorBoss,
 };
 
 const floorFor = (key: OfficeRoomKey) => ROOM_FLOORS[key] ?? PROP_SHEETS.floorWood;
@@ -106,6 +168,7 @@ export function createOfficeRenderer(
   let frameHandle: number | null = null;
   let lastTime = 0;
   let drag: { x: number; y: number; moved: number } | null = null;
+  let clock = 0;
 
   for (const sprite of Object.values(PROP_SHEETS)) {
     void loadImage(sprite.url).then((image) => images.set(sprite.url, image));
@@ -219,10 +282,17 @@ export function createOfficeRenderer(
           slotId: target.slotId,
           target: target.slot,
           seated: target.seated,
+          errand: null,
+          nextErrandAt: clock + between(ERRAND_DELAY),
+          phase: Math.random() * IDLE_FRAMES,
         });
         continue;
       }
       actor.agent = agent;
+      if (actor.errand !== null && !canWander(agent)) {
+        actor.errand = null;
+        actor.target = null;
+      }
       if (target === undefined || agent.placement.marker === "offline") continue;
       actor.slotId = target.slotId;
       actor.seated = target.seated;
@@ -231,6 +301,7 @@ export function createOfficeRenderer(
         actor.target.x === target.slot.x &&
         actor.target.y === target.slot.y;
       if (sameTarget) continue;
+      actor.errand = null;
       actor.target = target.slot;
       if (!walkable(actor.x, actor.y) && layout !== null) {
         const snapped = nearestWalkable(layout, actor);
@@ -251,7 +322,73 @@ export function createOfficeRenderer(
     }
   };
 
+  const freeBreakSpot = () => {
+    const lounge = layout?.rooms.find((room) => room.key === "lounge");
+    if (lounge === undefined) return null;
+    const taken = new Set(
+      [...actors.values()].flatMap((actor) =>
+        actor.errand === null ? [] : [`${actor.errand.spot.x},${actor.errand.spot.y}`],
+      ),
+    );
+    const free = lounge.breakSpots.filter((spot) => !taken.has(`${spot.x},${spot.y}`));
+    return free[Math.floor(Math.random() * free.length)] ?? null;
+  };
+
+  const runErrands = () => {
+    if (layout === null) return;
+    for (const actor of actors.values()) {
+      if (actor.path.length > 0) continue;
+      const errand = actor.errand;
+      if (errand === null) {
+        if (clock < actor.nextErrandAt || !canWander(actor.agent)) continue;
+        actor.nextErrandAt = clock + between(ERRAND_DELAY);
+        if (Math.random() > ERRAND_CHANCE) continue;
+        const spot = freeBreakSpot();
+        const path = spot === null ? null : findPath(layout, actor, spot);
+        if (spot === null || path === null || path.length === 0) continue;
+        actor.errand = { spot, phase: "going", until: 0 };
+        actor.path = [...path];
+      } else if (errand.phase === "going") {
+        errand.phase = "staying";
+        errand.until = clock + between(ERRAND_STAY);
+      } else if (errand.phase === "staying") {
+        if (clock < errand.until) continue;
+        errand.phase = "returning";
+        const home = actor.target;
+        const path = home === null ? null : findPath(layout, actor, home);
+        if (path !== null) actor.path = [...path];
+        else if (home !== null) {
+          actor.x = home.x;
+          actor.y = home.y;
+        }
+      } else {
+        actor.errand = null;
+        actor.nextErrandAt = clock + between(ERRAND_DELAY);
+      }
+    }
+  };
+
+  const restOf = (actor: Actor) => {
+    if (actor.path.length > 0) return { offset: 0, lift: 0, seated: false, facing: actor.facing };
+    const spot = actor.errand?.phase === "staying" ? actor.errand.spot : null;
+    if (spot !== null)
+      return {
+        offset: 0,
+        lift: 0,
+        seated: spot.seated,
+        facing: spot.facing === "up" ? FACING_UP : FACING_DOWN,
+      };
+    return {
+      offset: actor.seated ? 0.5 : 0,
+      lift: actor.seated ? DESK_LIFT : 0,
+      seated: actor.seated,
+      facing: FACING_UP,
+    };
+  };
+
   const step = (dt: number) => {
+    clock += dt;
+    runErrands();
     for (const actor of actors.values()) {
       const next = actor.path[0];
       if (next === undefined) continue;
@@ -324,10 +461,11 @@ export function createOfficeRenderer(
     x: number,
     y: number,
     facing: number,
-    moving: boolean,
+    pose: CharacterPose,
     time: number,
     scale: number,
     ring: string | null,
+    phase = 0,
   ) => {
     if (context === null) return;
     const centerX = sx(x + 0.5);
@@ -346,11 +484,22 @@ export function createOfficeRenderer(
     }
     const sheet = sheets.get(appearanceKey(appearance));
     if (sheet === undefined) return;
-    const frame = moving ? 1 + (Math.floor(time * WALK_FPS) % (WALK_FRAMES - 1)) : 0;
+    const source =
+      pose === "walk"
+        ? {
+            x: ATLAS_ROWS.walk.x + (1 + (Math.floor(time * WALK_FPS) % (WALK_FRAMES - 1))) * FRAME,
+            y: ATLAS_ROWS.walk.y,
+          }
+        : pose === "sit"
+          ? ATLAS_ROWS.sitting
+          : {
+              x: ATLAS_ROWS.idle.x + (Math.floor(time * IDLE_FPS + phase) % IDLE_FRAMES) * FRAME,
+              y: ATLAS_ROWS.idle.y,
+            };
     context.drawImage(
       sheet,
-      frame * FRAME,
-      facing * FRAME,
+      source.x,
+      source.y + facing * FRAME,
       FRAME,
       FRAME,
       Math.round(centerX - size / 2),
@@ -360,15 +509,72 @@ export function createOfficeRenderer(
     );
   };
 
-  const drawTag = (centerX: number, top: number, text: string, background: string) => {
+  const drawTag = (
+    centerX: number,
+    top: number,
+    text: string,
+    background: string,
+    dot: string | null = null,
+  ) => {
     if (context === null) return;
     context.font = "600 10px system-ui, sans-serif";
-    const textWidth = context.measureText(text).width + 10;
+    const dotSpace = dot === null ? 0 : 10;
+    const textWidth = context.measureText(text).width + 10 + dotSpace;
+    const left = Math.round(centerX - textWidth / 2);
     context.fillStyle = background;
-    context.fillRect(Math.round(centerX - textWidth / 2), Math.round(top), textWidth, 15);
+    context.fillRect(left, Math.round(top), textWidth, 15);
+    if (dot !== null) {
+      context.fillStyle = dot;
+      context.beginPath();
+      context.arc(left + 8, top + 7.5, 3, 0, Math.PI * 2);
+      context.fill();
+    }
     context.fillStyle = "#f4f4f5";
     context.textAlign = "center";
-    context.fillText(text, centerX, top + 11);
+    context.fillText(text, centerX + dotSpace / 2, top + 11);
+  };
+
+  const spriteOf = (decor: OfficeDecor) => PROP_SHEETS[decor.sprite];
+
+  const drawAnchored = (decor: OfficeDecor) => {
+    const sprite = spriteOf(decor);
+    blit(sprite, sx(decor.x) - (sprite.crop.w * zoom) / 2, sy(decor.y) - sprite.crop.h * zoom);
+  };
+
+  const drawRoomDecor = (layer: "rug" | "wall") => {
+    if (layout === null) return;
+    for (const room of layout.rooms) {
+      for (const decor of room.decor) {
+        if (decor.layer !== layer) continue;
+        if (layer === "rug") blit(spriteOf(decor), sx(decor.x), sy(decor.y));
+        else drawAnchored(decor);
+      }
+    }
+  };
+
+  const drawAmbience = () => {
+    if (context === null || layout === null) return;
+    const now = new Date();
+    const tint = ambientTint(now.getHours() + now.getMinutes() / 60);
+    if (tint === null) return;
+    context.fillStyle = tint.fill;
+    context.fillRect(0, 0, width, height);
+    if (!tint.lit) return;
+    context.globalCompositeOperation = "lighter";
+    for (const room of layout.rooms) {
+      for (const decor of room.decor) {
+        if (!GLOWING.has(decor.sprite)) continue;
+        const x = sx(decor.x);
+        const y = sy(decor.y) - spriteOf(decor).crop.h * zoom * 0.7;
+        const radius = 70 * zoom;
+        const glow = context.createRadialGradient(x, y, 0, x, y, radius);
+        glow.addColorStop(0, "rgba(255,196,110,.22)");
+        glow.addColorStop(1, "rgba(255,196,110,0)");
+        context.fillStyle = glow;
+        context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+      }
+    }
+    context.globalCompositeOperation = "source-over";
   };
 
   const drawBubble = (
@@ -407,9 +613,7 @@ export function createOfficeRenderer(
         const room = roomAt[y * layout.cols + x] ?? null;
         const left = sx(x);
         const top = sy(y);
-        if (kind === "hall")
-          blit(PROP_SHEETS.floorHall, left, top, TILE + 1 / zoom, TILE + 1 / zoom);
-        else if (kind === "floor" && room !== null)
+        if (kind === "floor" && room !== null)
           blit(floorFor(room.key), left, top, TILE + 1 / zoom, TILE + 1 / zoom);
         else if (
           kind === "wall" &&
@@ -481,12 +685,22 @@ export function createOfficeRenderer(
     const drawables: Array<{ bottom: number; draw: () => void }> = [];
     if (layout === null) return drawables;
     for (const room of layout.rooms) {
+      for (const decor of room.decor) {
+        if (decor.layer === "floor")
+          drawables.push({ bottom: decor.depth, draw: () => drawAnchored(decor) });
+      }
       room.furniture.forEach((item: OfficeFurniture, index) => {
         const centerX = sx(item.x + item.w / 2);
         if (item.kind === "desk" || item.kind === "bossDesk") {
+          const chair = PROP_SHEETS.officeChairUp;
           drawables.push({
-            bottom: item.y - 0.25,
-            draw: () => blit(PROP_SHEETS.chair, centerX - 16 * zoom, sy(item.y - 1) - 6 * zoom),
+            bottom: item.y + 1.5,
+            draw: () =>
+              blit(
+                chair,
+                centerX - (chair.crop.w * zoom) / 2,
+                sy(item.y + 2) - (chair.crop.h + 2) * zoom,
+              ),
           });
           drawables.push({
             bottom: item.y + 1,
@@ -499,22 +713,16 @@ export function createOfficeRenderer(
               blit(PROP_SHEETS.laptop, centerX - 16 * zoom, sy(item.y) - 20 * zoom);
             },
           });
-        } else if (item.kind === "machine") {
+        } else {
           const sprite = index % 2 === 0 ? PROP_SHEETS.copier : PROP_SHEETS.vending;
           drawables.push({
             bottom: item.y + 1,
-            draw: () => blit(sprite, centerX - 32 * zoom, sy(item.y + 1) - 64 * zoom),
-          });
-        } else {
-          const head = PROP_SHEETS.cotHead;
-          const blanket = PROP_SHEETS.cotBlanket;
-          drawables.push({
-            bottom: item.y - 0.6,
-            draw: () => blit(head, centerX - 22 * zoom, sy(item.y - 1)),
-          });
-          drawables.push({
-            bottom: item.y + 1.3,
-            draw: () => blit(blanket, centerX - 23.5 * zoom, sy(item.y - 1) + 20 * zoom),
+            draw: () =>
+              blit(
+                sprite,
+                centerX - (sprite.crop.w * zoom) / 2,
+                sy(item.y + 1) - sprite.crop.h * zoom,
+              ),
           });
         }
       });
@@ -528,34 +736,15 @@ export function createOfficeRenderer(
     context.fillRect(0, 0, width, height);
     if (layout === null) return;
     drawTiles();
+    drawRoomDecor("rug");
+    drawRoomDecor("wall");
     drawRoomLabels();
     const drawables = furnitureDrawables();
     for (const actor of actors.values()) {
       const { agent } = actor;
       const pose = agent.placement.pose;
       const resting = actor.path.length === 0;
-      if (resting && pose === "hurt") {
-        drawables.push({
-          bottom: actor.y + 0.5,
-          draw: () => {
-            const sheet = sheets.get(appearanceKey(agent.appearance));
-            if (sheet === undefined || context === null) return;
-            context.drawImage(
-              sheet,
-              14,
-              FACING_DOWN * FRAME + 8,
-              36,
-              30,
-              Math.round(sx(actor.x + 0.5) - 18 * zoom),
-              Math.round(sy(actor.y) - 9 * zoom),
-              36 * zoom,
-              30 * zoom,
-            );
-          },
-        });
-        continue;
-      }
-      const offset = resting && actor.seated ? 0.5 : 0;
+      const rest = restOf(actor);
       const ring =
         selectedKey === agent.key
           ? "#a5b4fc"
@@ -568,13 +757,14 @@ export function createOfficeRenderer(
         draw: () =>
           drawCharacter(
             agent.appearance,
-            actor.x + offset,
-            actor.y + typing,
-            resting ? (pose === "queue" ? FACING_UP : FACING_DOWN) : actor.facing,
-            !resting,
+            actor.x + rest.offset,
+            actor.y + rest.lift + typing,
+            rest.facing,
+            resting ? (rest.seated ? "sit" : "idle") : "walk",
             time,
             agent.isSubagent ? SUBAGENT_SCALE : 1,
             ring,
+            actor.phase,
           ),
       });
     }
@@ -582,27 +772,38 @@ export function createOfficeRenderer(
       const appearance = avatar;
       drawables.push({
         bottom: me.y + FEET_OFFSET,
-        draw: () => drawCharacter(appearance, me.x, me.y, me.facing, me.moving, time, 1, "#60a5fa"),
+        draw: () =>
+          drawCharacter(
+            appearance,
+            me.x,
+            me.y,
+            me.facing,
+            me.moving ? "walk" : "idle",
+            time,
+            1,
+            "#60a5fa",
+          ),
       });
     }
     drawables
       .toSorted((left, right) => left.bottom - right.bottom)
       .forEach((drawable) => drawable.draw());
+    drawAmbience();
+    const nowMs = Date.now();
 
     for (const actor of actors.values()) {
       const { agent } = actor;
       const { placement } = agent;
       const resting = actor.path.length === 0;
-      const offset = resting && actor.seated ? 0.5 : 0;
-      const centerX = sx(actor.x + 0.5 + offset);
-      const feetY = sy(actor.y + FEET_OFFSET);
-      const headTop = feetY - (agent.isSubagent ? 44 : 56) * zoom;
+      const onBreak = actor.errand !== null;
+      const rest = restOf(actor);
+      const centerX = sx(actor.x + 0.5 + rest.offset);
+      const feetY = sy(actor.y + rest.lift + FEET_OFFSET);
+      const headTop =
+        feetY -
+        (agent.isSubagent ? SUBAGENT_HEAD_HEIGHT : HEAD_HEIGHT) * zoom +
+        (resting && rest.seated ? SEATED_DROP * zoom : 0);
       const float = Math.sin(time * 3 + actor.x) * 2;
-      if (resting && placement.pose === "hurt") {
-        drawTag(centerX, sy(actor.y) - 9 * zoom - NAME_GAP, agent.label, "rgba(15,16,20,.82)");
-        drawBubble(centerX + 20, sy(actor.y) + 2, "✚", "#fecaca", "#7f1d1d");
-        continue;
-      }
       const manager = placement.role === "manager";
       const nameTop = headTop - NAME_GAP;
       const bubbleBottom = nameTop - 2 + float;
@@ -611,8 +812,16 @@ export function createOfficeRenderer(
         nameTop,
         manager ? `★ ${agent.label}` : agent.label,
         manager ? "#a16207" : agent.isSubagent ? "rgba(76,29,149,.88)" : "rgba(15,16,20,.82)",
+        statusColor(placement),
       );
-      if (resting && placement.pose === "sleep" && placement.marker !== "offline") {
+      if (onBreak && actor.errand?.phase === "staying")
+        drawBubble(centerX, bubbleBottom, "☕", "#fef3c7", "#78350f");
+      else if (
+        resting &&
+        !onBreak &&
+        placement.pose === "sleep" &&
+        placement.marker !== "offline"
+      ) {
         context.font = "700 12px system-ui, sans-serif";
         context.fillStyle = "#a5b4fc";
         context.textAlign = "left";
@@ -634,11 +843,16 @@ export function createOfficeRenderer(
         drawBubble(centerX, bubbleBottom, "⏸", "#fecaca", "#7f1d1d");
       else if (placement.marker === "guest")
         drawBubble(centerX, bubbleBottom, "✉", "#e0e7ff", "#312e81");
+      else if (placement.pose === "hurt")
+        drawBubble(centerX, bubbleBottom, "✚", "#fecaca", "#7f1d1d");
       else if (placement.pose === "work" && !agent.isSubagent) {
+        const since = agent.workingSince === null ? Number.NaN : Date.parse(agent.workingSince);
+        const minutes = Math.floor((nowMs - since) / MINUTE_MS);
+        const elapsed = Number.isFinite(minutes) && minutes >= 1 ? ` ${minutes} min` : "";
         drawBubble(
           centerX,
           bubbleBottom,
-          placement.room === "scheduled" ? "⏱" : "…",
+          `${placement.room === "scheduled" ? "⏱" : "⌨"}${elapsed}`,
           "rgba(255,255,255,.9)",
           "#111",
         );
@@ -647,9 +861,10 @@ export function createOfficeRenderer(
     if (mode === "avatar" && avatar !== null)
       drawTag(
         sx(me.x + 0.5),
-        sy(me.y + FEET_OFFSET) - 56 * zoom - NAME_GAP,
+        sy(me.y + FEET_OFFSET) - HEAD_HEIGHT * zoom - NAME_GAP,
         options.labels.me(),
         "#2563eb",
+        "#4ade80",
       );
   };
 
@@ -677,9 +892,9 @@ export function createOfficeRenderer(
     const worldX = ((clientX - bounds.left) / zoom + camera.x) / TILE;
     const worldY = ((clientY - bounds.top) / zoom + camera.y) / TILE;
     for (const actor of actors.values()) {
-      const offset = actor.path.length === 0 && actor.seated ? 0.5 : 0;
-      const centerX = actor.x + 0.5 + offset;
-      const feet = actor.y + FEET_OFFSET;
+      const rest = restOf(actor);
+      const centerX = actor.x + 0.5 + rest.offset;
+      const feet = actor.y + rest.lift + FEET_OFFSET;
       if (Math.abs(worldX - centerX) < 0.5 && worldY < feet + 0.2 && worldY > feet - 1.6)
         return actor.agent.key;
     }

@@ -9,16 +9,14 @@ const sampleRooms = [
   { key: "group:infra", occupants: 1 },
   { key: "open", occupants: 9 },
   { key: "scheduled", occupants: 2 },
-  { key: "infirmary", occupants: 1 },
+  { key: "lounge", occupants: 0 },
 ] as const;
 
 describe("buildOfficeLayout", () => {
   it("gives every room enough slots for its occupants", () => {
-    const layout = buildOfficeLayout([{ key: "infirmary", occupants: 60 }]);
-    const infirmary = layout.rooms.find((room) => room.key === "infirmary");
-    expect(infirmary?.slots.filter((slot) => slot.kind === "cot").length).toBeGreaterThanOrEqual(
-      60,
-    );
+    const layout = buildOfficeLayout([{ key: "open", occupants: 60 }]);
+    const open = layout.rooms.find((room) => room.key === "open");
+    expect(open?.slots.filter((slot) => slot.kind === "desk").length).toBeGreaterThanOrEqual(60);
   });
 
   it("gives the boss room one queue lane per queue long enough for its size", () => {
@@ -49,8 +47,8 @@ describe("buildOfficeLayout", () => {
   it("keeps every room's geometry while its occupants change within a step", () => {
     const rectOf = (rooms: Parameters<typeof buildOfficeLayout>[0], key: string) =>
       buildOfficeLayout(rooms).rooms.find((room) => room.key === key)!.rect;
-    expect(rectOf([{ key: "infirmary", occupants: 13 }], "infirmary")).toEqual(
-      rectOf([{ key: "infirmary", occupants: 15 }], "infirmary"),
+    expect(rectOf([{ key: "open", occupants: 13 }], "open")).toEqual(
+      rectOf([{ key: "open", occupants: 15 }], "open"),
     );
     expect(rectOf([{ key: "group:paie", occupants: 3 }], "group:paie")).toEqual(
       rectOf([{ key: "group:paie", occupants: 4 }], "group:paie"),
@@ -87,6 +85,43 @@ describe("buildOfficeLayout", () => {
       for (const to of layout.rooms) {
         expect(findPath(layout, from.door, to.door)).not.toBeNull();
       }
+    }
+  });
+
+  it("can walk from the door to every break spot of the lounge", () => {
+    const layout = buildOfficeLayout(sampleRooms);
+    const lounge = layout.rooms.find((room) => room.key === "lounge")!;
+    expect(lounge.breakSpots.length).toBeGreaterThan(0);
+    for (const spot of lounge.breakSpots) {
+      expect(findPath(layout, lounge.door, spot)).not.toBeNull();
+    }
+  });
+
+  it("can walk from every room door to the lounge", () => {
+    const layout = buildOfficeLayout(sampleRooms);
+    const lounge = layout.rooms.find((room) => room.key === "lounge")!;
+    for (const room of layout.rooms) {
+      expect(findPath(layout, room.door, lounge.breakSpots[0]!)).not.toBeNull();
+    }
+  });
+
+  it("seats every agent right in front of its desk", () => {
+    const layout = buildOfficeLayout(sampleRooms);
+    for (const room of layout.rooms) {
+      for (const slot of room.slots.filter((candidate) => candidate.kind !== "queue")) {
+        const desk = room.furniture.find((item) => item.x === slot.x && item.y === slot.y - 1);
+        expect(desk).toBeDefined();
+      }
+    }
+  });
+
+  it("opens every room door onto the central plaza", () => {
+    const layout = buildOfficeLayout(sampleRooms);
+    const plaza = layout.rooms.find((room) => room.key === "lounge")!.rect;
+    for (const room of layout.rooms.filter((candidate) => candidate.key !== "lounge")) {
+      const outside = room.door.y === room.rect.y ? room.door.y - 1 : room.door.y + 1;
+      expect(outside).toBeGreaterThanOrEqual(plaza.y);
+      expect(outside).toBeLessThan(plaza.y + plaza.h);
     }
   });
 

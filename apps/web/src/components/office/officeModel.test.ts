@@ -115,10 +115,10 @@ describe("buildOfficeModel", () => {
     expect(placementOf(model, "b")).toMatchObject({ room: "open", pose: "sleep", marker: null });
   });
 
-  it("sends failed and limited agents to the infirmary", () => {
+  it("keeps failed and limited agents hurt at their desk", () => {
     const model = place([agent("a", { status: "failed" }), agent("b", { status: "limited" })]);
-    expect(placementOf(model, "a")).toMatchObject({ room: "infirmary", pose: "hurt" });
-    expect(placementOf(model, "b")).toMatchObject({ room: "infirmary", pose: "hurt" });
+    expect(placementOf(model, "a")).toMatchObject({ room: "open", pose: "hurt" });
+    expect(placementOf(model, "b")).toMatchObject({ room: "open", pose: "hurt" });
   });
 
   it("keeps guest messages at the desk with an envelope", () => {
@@ -173,7 +173,7 @@ describe("buildOfficeModel", () => {
       "group:zeta",
       "open",
       "scheduled",
-      "infirmary",
+      "lounge",
     ]);
   });
 

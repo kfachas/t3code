@@ -15,15 +15,12 @@ const slotKindFor = (placement: OfficePlacement): OfficeSlot["kind"] => {
   switch (placement.pose) {
     case "queue":
       return "queue";
-    case "hurt":
-      return "cot";
     default:
       return placement.room === "scheduled" ? "machine" : "desk";
   }
 };
 
-const isSeated = (kind: OfficeSlot["kind"]) =>
-  kind === "desk" || kind === "machine" || kind === "managerDesk";
+const isSeated = (kind: OfficeSlot["kind"]) => kind === "desk" || kind === "managerDesk";
 
 const cellKey = (point: GridPoint) => `${point.x},${point.y}`;
 

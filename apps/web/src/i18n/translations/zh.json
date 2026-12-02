@@ -13335,7 +13335,6 @@
   "3deddaa8ad76cd62": "My character",
   "afe94be47e2ab7f2": "Your office",
   "c5d8555f06003b8b": "Open space",
-  "eb361ae9307343ab": "Infirmary",
   "ce19cbab7a347f89": "Approvals",
   "e953de99f7863209": "Requests",
   "0ce064f72ee8de70": "Remove office {office}",
@@ -13358,5 +13357,6 @@
   "5583571bdc5d8832": "Start one thread in this project first: the manager reuses its model and permissions.",
   "0018b69153c92ec8": "Hire the manager",
   "91710a1bb8017d6b": "Hire a manager",
-  "7c79901dfd745333": "The manager thread was created but could not join the office."
+  "7c79901dfd745333": "The manager thread was created but could not join the office.",
+  "57b73abd0b25542a": "Lounge"
 }
