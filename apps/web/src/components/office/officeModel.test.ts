@@ -99,13 +99,20 @@ describe("buildOfficeModel", () => {
     expect(placementOf(model, "a")).toMatchObject({ room: "scheduled", pose: "work" });
   });
 
-  it("puts idle agents to sleep with a done star when unseen", () => {
-    const model = place([
-      agent("a", { status: "ready", unseenCompletion: true }),
-      agent("b", { status: "ready" }),
-    ]);
-    expect(placementOf(model, "a")).toMatchObject({ room: "dorm", pose: "sleep", marker: "done" });
-    expect(placementOf(model, "b")).toMatchObject({ room: "dorm", pose: "sleep", marker: null });
+  it("keeps idle agents dozing at their desk with a done star when unseen", () => {
+    const model = place(
+      [
+        agent("a", { status: "ready", unseenCompletion: true, tags: ["paie"] }),
+        agent("b", { status: "ready" }),
+      ],
+      ["paie"],
+    );
+    expect(placementOf(model, "a")).toMatchObject({
+      room: "group:paie",
+      pose: "sleep",
+      marker: "done",
+    });
+    expect(placementOf(model, "b")).toMatchObject({ room: "open", pose: "sleep", marker: null });
   });
 
   it("sends failed and limited agents to the infirmary", () => {
@@ -119,10 +126,10 @@ describe("buildOfficeModel", () => {
     expect(placementOf(model, "a")).toMatchObject({ room: "open", pose: "idle", marker: "guest" });
   });
 
-  it("marks disconnected agents offline in the dormitory", () => {
+  it("marks disconnected agents offline at their desk", () => {
     const model = place([agent("a", { status: "offline" })]);
     expect(placementOf(model, "a")).toMatchObject({
-      room: "dorm",
+      room: "open",
       pose: "sleep",
       marker: "offline",
     });
@@ -166,7 +173,6 @@ describe("buildOfficeModel", () => {
       "group:zeta",
       "open",
       "scheduled",
-      "dorm",
       "infirmary",
     ]);
   });

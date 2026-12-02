@@ -15,8 +15,6 @@ const slotKindFor = (placement: OfficePlacement): OfficeSlot["kind"] => {
   switch (placement.pose) {
     case "queue":
       return "queue";
-    case "sleep":
-      return "bed";
     case "hurt":
       return "cot";
     default:

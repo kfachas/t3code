@@ -122,8 +122,6 @@ export function OfficePage() {
         return gt("Open space");
       case "scheduled":
         return gt("Scheduled tasks");
-      case "dorm":
-        return gt("Dormitory");
       case "infirmary":
         return gt("Infirmary");
       default:

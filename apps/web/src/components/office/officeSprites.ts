@@ -32,12 +32,10 @@ const prop = (name: string, x: number, y: number, w: number, h: number): PropSpr
 });
 
 const BED_COLUMN = 128;
-const DORM_BED = 2;
 const INFIRMARY_BED = 6;
 
 export const PROP_SHEETS = {
   floorWood: prop("floor-wood", 32, 32, 32, 32),
-  floorDark: prop("floor-wood", 0, 128, 32, 32),
   floorTile: prop("floor-tile", 32, 32, 32, 32),
   floorCream: prop("floor-tile", 0, 0, 32, 32),
   floorBoss: prop("floor-herringbone", 64, 32, 32, 32),
@@ -53,8 +51,6 @@ export const PROP_SHEETS = {
   waterCooler: prop("water-cooler", 0, 0, 32, 64),
   vending: prop("vending", 0, 0, 64, 64),
   copier: prop("copier", 0, 0, 64, 64),
-  bedHead: prop("bed", DORM_BED * BED_COLUMN + 77, 97, 44, 26),
-  bedBlanket: prop("bed", DORM_BED * BED_COLUMN + 11, 72, 47, 58),
   cotHead: prop("bed", INFIRMARY_BED * BED_COLUMN + 77, 97, 44, 26),
   cotBlanket: prop("bed", INFIRMARY_BED * BED_COLUMN + 11, 72, 47, 58),
 } satisfies Record<string, PropSprite>;

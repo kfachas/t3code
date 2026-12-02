@@ -9,15 +9,16 @@ const sampleRooms = [
   { key: "group:infra", occupants: 1 },
   { key: "open", occupants: 9 },
   { key: "scheduled", occupants: 2 },
-  { key: "dorm", occupants: 12 },
   { key: "infirmary", occupants: 1 },
 ] as const;
 
 describe("buildOfficeLayout", () => {
   it("gives every room enough slots for its occupants", () => {
-    const layout = buildOfficeLayout([{ key: "dorm", occupants: 60 }]);
-    const dorm = layout.rooms.find((room) => room.key === "dorm");
-    expect(dorm?.slots.filter((slot) => slot.kind === "bed").length).toBeGreaterThanOrEqual(60);
+    const layout = buildOfficeLayout([{ key: "infirmary", occupants: 60 }]);
+    const infirmary = layout.rooms.find((room) => room.key === "infirmary");
+    expect(infirmary?.slots.filter((slot) => slot.kind === "cot").length).toBeGreaterThanOrEqual(
+      60,
+    );
   });
 
   it("gives the boss room one queue lane per queue long enough for its size", () => {
@@ -48,8 +49,8 @@ describe("buildOfficeLayout", () => {
   it("keeps every room's geometry while its occupants change within a step", () => {
     const rectOf = (rooms: Parameters<typeof buildOfficeLayout>[0], key: string) =>
       buildOfficeLayout(rooms).rooms.find((room) => room.key === key)!.rect;
-    expect(rectOf([{ key: "dorm", occupants: 13 }], "dorm")).toEqual(
-      rectOf([{ key: "dorm", occupants: 15 }], "dorm"),
+    expect(rectOf([{ key: "infirmary", occupants: 13 }], "infirmary")).toEqual(
+      rectOf([{ key: "infirmary", occupants: 15 }], "infirmary"),
     );
     expect(rectOf([{ key: "group:paie", occupants: 3 }], "group:paie")).toEqual(
       rectOf([{ key: "group:paie", occupants: 4 }], "group:paie"),

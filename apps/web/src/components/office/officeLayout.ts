@@ -1,8 +1,8 @@
 import type { OfficeQueueName, OfficeRoomKey } from "./officeModel";
 
 export type TileKind = "void" | "wall" | "hall" | "floor";
-export type SlotKind = "desk" | "machine" | "bed" | "cot" | "queue" | "bossDesk" | "managerDesk";
-export type FurnitureKind = "desk" | "machine" | "bed" | "cot" | "bossDesk";
+export type SlotKind = "desk" | "machine" | "cot" | "queue" | "bossDesk" | "managerDesk";
+export type FurnitureKind = "desk" | "machine" | "cot" | "bossDesk";
 
 export interface OfficeSlot {
   readonly x: number;
@@ -86,7 +86,7 @@ function deskInterior(count: number, kind: "desk" | "machine", withManager = fal
   return { width: 1 + columns * 3, height: top + rows * 3, slots, furniture };
 }
 
-function bedInterior(count: number, kind: "bed" | "cot"): Interior {
+function bedInterior(count: number): Interior {
   const beds = stepUp(count, MIN_SEATS, BED_STEP);
   const columns = gridColumns(beds, 2, 10);
   const rows = Math.ceil(beds / columns);
@@ -95,8 +95,8 @@ function bedInterior(count: number, kind: "bed" | "cot"): Interior {
   for (let index = 0; index < beds; index++) {
     const x = 1 + (index % columns) * 2;
     const y = Math.floor(index / columns) * 3;
-    slots.push({ x, y, kind });
-    furniture.push({ kind, x, y: y + 1, w: 1, h: 1 });
+    slots.push({ x, y, kind: "cot" });
+    furniture.push({ kind: "cot", x, y: y + 1, w: 1, h: 1 });
   }
   return { width: 1 + columns * 2, height: rows * 3, slots, furniture };
 }
@@ -123,10 +123,8 @@ function interiorFor(request: OfficeRoomRequest): Interior {
   switch (request.key) {
     case "boss":
       return bossInterior(request.queues ?? { approvals: 0, requests: 0 });
-    case "dorm":
-      return bedInterior(request.occupants, "bed");
     case "infirmary":
-      return bedInterior(request.occupants, "cot");
+      return bedInterior(request.occupants);
     case "scheduled":
       return deskInterior(request.occupants, "machine");
     case "open":

@@ -49,6 +49,7 @@ const NEAR = 1.6;
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 2;
 const SUBAGENT_SCALE = 0.75;
+const NAME_GAP = 17;
 const CLICK_SLOP = 4;
 const FEET_OFFSET = 0.8;
 const BACKGROUND = "#101218";
@@ -73,7 +74,6 @@ const ROOM_FLOORS: Record<string, PropSprite> = {
   boss: PROP_SHEETS.floorBoss,
   open: PROP_SHEETS.floorTile,
   scheduled: PROP_SHEETS.floorCream,
-  dorm: PROP_SHEETS.floorDark,
   infirmary: PROP_SHEETS.floorCream,
 };
 
@@ -506,8 +506,8 @@ export function createOfficeRenderer(
             draw: () => blit(sprite, centerX - 32 * zoom, sy(item.y + 1) - 64 * zoom),
           });
         } else {
-          const head = item.kind === "bed" ? PROP_SHEETS.bedHead : PROP_SHEETS.cotHead;
-          const blanket = item.kind === "bed" ? PROP_SHEETS.bedBlanket : PROP_SHEETS.cotBlanket;
+          const head = PROP_SHEETS.cotHead;
+          const blanket = PROP_SHEETS.cotBlanket;
           drawables.push({
             bottom: item.y - 0.6,
             draw: () => blit(head, centerX - 22 * zoom, sy(item.y - 1)),
@@ -534,7 +534,7 @@ export function createOfficeRenderer(
       const { agent } = actor;
       const pose = agent.placement.pose;
       const resting = actor.path.length === 0;
-      if (resting && (pose === "sleep" || pose === "hurt")) {
+      if (resting && pose === "hurt") {
         drawables.push({
           bottom: actor.y + 0.5,
           draw: () => {
@@ -598,29 +598,29 @@ export function createOfficeRenderer(
       const feetY = sy(actor.y + FEET_OFFSET);
       const headTop = feetY - (agent.isSubagent ? 44 : 56) * zoom;
       const float = Math.sin(time * 3 + actor.x) * 2;
-      if (resting && (placement.pose === "sleep" || placement.pose === "hurt")) {
-        drawTag(centerX, sy(actor.y + 2.1), agent.label, "rgba(15,16,20,.82)");
-        if (placement.pose === "sleep" && placement.marker !== "offline") {
-          context.font = "700 12px system-ui, sans-serif";
-          context.fillStyle = "#a5b4fc";
-          context.textAlign = "left";
-          const rise = (time * 8) % 10;
-          context.fillText("z", centerX + 14, sy(actor.y) - rise);
-          context.fillText("Z", centerX + 20, sy(actor.y) - 10 - rise);
-        }
-        if (placement.marker === "done")
-          drawBubble(centerX - 20, sy(actor.y) + 2, "★", "#bbf7d0", "#14532d");
-        if (placement.pose === "hurt")
-          drawBubble(centerX + 20, sy(actor.y) + 2, "✚", "#fecaca", "#7f1d1d");
+      if (resting && placement.pose === "hurt") {
+        drawTag(centerX, sy(actor.y) - 9 * zoom - NAME_GAP, agent.label, "rgba(15,16,20,.82)");
+        drawBubble(centerX + 20, sy(actor.y) + 2, "✚", "#fecaca", "#7f1d1d");
         continue;
       }
       const manager = placement.role === "manager";
+      const nameTop = headTop - NAME_GAP;
+      const bubbleBottom = nameTop - 2 + float;
       drawTag(
         centerX,
-        feetY + 4,
+        nameTop,
         manager ? `★ ${agent.label}` : agent.label,
         manager ? "#a16207" : agent.isSubagent ? "rgba(76,29,149,.88)" : "rgba(15,16,20,.82)",
       );
+      if (resting && placement.pose === "sleep" && placement.marker !== "offline") {
+        context.font = "700 12px system-ui, sans-serif";
+        context.fillStyle = "#a5b4fc";
+        context.textAlign = "left";
+        const rise = (time * 8) % 10;
+        context.fillText("z", centerX + 14 * zoom, headTop + 14 * zoom - rise);
+        context.fillText("Z", centerX + 20 * zoom, headTop + 4 * zoom - rise);
+      }
+      if (placement.marker === "done") drawBubble(centerX, bubbleBottom, "★", "#bbf7d0", "#14532d");
       if (placement.queue !== null) {
         const approval = placement.queue.name === "approvals";
         drawBubble(
@@ -631,13 +631,13 @@ export function createOfficeRenderer(
           approval ? "#450a0a" : "#422006",
         );
       } else if (placement.marker === "blocked")
-        drawBubble(centerX, headTop + float, "⏸", "#fecaca", "#7f1d1d");
+        drawBubble(centerX, bubbleBottom, "⏸", "#fecaca", "#7f1d1d");
       else if (placement.marker === "guest")
-        drawBubble(centerX, headTop + float, "✉", "#e0e7ff", "#312e81");
+        drawBubble(centerX, bubbleBottom, "✉", "#e0e7ff", "#312e81");
       else if (placement.pose === "work" && !agent.isSubagent) {
         drawBubble(
           centerX,
-          headTop + float,
+          bubbleBottom,
           placement.room === "scheduled" ? "⏱" : "…",
           "rgba(255,255,255,.9)",
           "#111",
@@ -645,7 +645,12 @@ export function createOfficeRenderer(
       }
     }
     if (mode === "avatar" && avatar !== null)
-      drawTag(sx(me.x + 0.5), sy(me.y + FEET_OFFSET) + 4, options.labels.me(), "#2563eb");
+      drawTag(
+        sx(me.x + 0.5),
+        sy(me.y + FEET_OFFSET) - 56 * zoom - NAME_GAP,
+        options.labels.me(),
+        "#2563eb",
+      );
   };
 
   const frame = (now: number) => {
