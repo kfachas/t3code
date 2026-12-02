@@ -553,12 +553,6 @@ export const ClientSettingsSchema = Schema.Struct({
   proactivePanelsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   showSkillsInSlashMenu: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   boringSidebarEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
-  officeMode: Schema.Literals(["avatar", "free"]).pipe(
-    Schema.withDecodingDefault(Effect.succeed("avatar" as const)),
-  ),
-  officeAvatar: Schema.NullOr(Schema.Unknown).pipe(
-    Schema.withDecodingDefault(Effect.succeed(null)),
-  ),
   officeReminderMinutes: Schema.Number.pipe(Schema.withDecodingDefault(Effect.succeed(30))),
   boringSidebarMultilineRows: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
@@ -2229,8 +2223,6 @@ export const ClientSettingsPatch = Schema.Struct({
   proactivePanelsEnabled: Schema.optionalKey(Schema.Boolean),
   showSkillsInSlashMenu: Schema.optionalKey(Schema.Boolean),
   boringSidebarEnabled: Schema.optionalKey(Schema.Boolean),
-  officeMode: Schema.optionalKey(Schema.Literals(["avatar", "free"])),
-  officeAvatar: Schema.optionalKey(Schema.NullOr(Schema.Unknown)),
   officeReminderMinutes: Schema.optionalKey(Schema.Number),
   boringSidebarMultilineRows: Schema.optionalKey(Schema.Boolean),
   toolCallVisibility: Schema.optionalKey(ToolCallVisibility),

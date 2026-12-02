@@ -2,28 +2,25 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { ThreadTag } from "@t3tools/contracts";
 import { Schema } from "effect";
 import { T, useGT } from "gt-react";
-import { Building2Icon, UserRoundIcon, XIcon } from "lucide-react";
+import { Building2Icon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
-import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
+import { useClientSettings } from "../../hooks/useSettings";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { serverEnvironment } from "../../state/server";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { Button } from "../ui/button";
-import { Kbd } from "../ui/kbd";
 import { SidebarInset } from "../ui/sidebar";
 import { OfficeAgentPanel } from "./OfficeAgentPanel";
-import { OfficeAvatarEditor } from "./OfficeAvatarEditor";
 import { OfficeHireManager } from "./OfficeHireManager";
 import { computeReminders, managerTasks } from "./officeManagers";
-import { MANAGER_TAG, officeTagOf } from "./officeTags";
-import { appearanceForSeed, DEFAULT_AVATAR, isAppearance } from "./officeAppearance";
-import { buildOfficeLayout, type OfficeRoomRequest } from "./officeLayout";
-import { buildOfficeModel, type OfficeModel, type OfficeRoomKey } from "./officeModel";
-import { createOfficeRenderer, type OfficeRenderer, type OfficeSceneAgent } from "./officeRenderer";
+import { buildOfficeGraph } from "./officeGraph";
+import { createOfficeGraphRenderer, type OfficeGraphRenderer } from "./officeGraphRenderer";
+import { MANAGER_TAG, officeMoveChanges, officeTagOf } from "./officeTags";
+import { buildOfficeModel, type OfficeModel } from "./officeModel";
 import { useOfficeAgents } from "./useOfficeAgents";
 
 const isThreadTag = Schema.is(ThreadTag);
@@ -44,21 +41,15 @@ export function OfficePage() {
   const managers = offices.managers;
   const setTag = useOrchestrationCommand(threadEnvironment.setTag);
   const setTaskEnabled = useAtomCommand(serverEnvironment.setScheduledTaskEnabled);
-  const mode = useClientSettings((settings) => settings.officeMode);
-  const storedAvatar = useClientSettings((settings) => settings.officeAvatar);
-  const avatar = isAppearance(storedAvatar) ? storedAvatar : DEFAULT_AVATAR;
   const [deferredKeys, setDeferredKeys] = useState<ReadonlyArray<string>>([]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [nearKey, setNearKey] = useState<string | null>(null);
-  const [editingAvatar, setEditingAvatar] = useState(false);
   const [managingOffices, setManagingOffices] = useState(false);
   const reminderMinutes = useClientSettings((settings) => settings.officeReminderMinutes);
   const nowMinute = useNowMinute();
   const [acknowledged, setAcknowledged] = useState<Readonly<Record<string, string>>>({});
   const [hiringFor, setHiringFor] = useState<string | null>(null);
   const [hireWarnings, setHireWarnings] = useState<Readonly<Record<string, string>>>({});
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const rendererRef = useRef<OfficeRenderer | null>(null);
+  const rendererRef = useRef<OfficeGraphRenderer | null>(null);
 
   const withoutReminders = buildOfficeModel({ agents: inputs, officeTags, deferredKeys, managers });
   const reminderInput = {
@@ -85,95 +76,50 @@ export function OfficePage() {
       setAcknowledged({ ...acknowledged, [key]: new Date().toISOString() });
     }
   };
-  const occupants = new Map<OfficeRoomKey, number>();
-  for (const placement of model.placements) {
-    if (placement.besideKey !== null) continue;
-    occupants.set(placement.room, (occupants.get(placement.room) ?? 0) + 1);
-  }
   const queueLength = (name: "approvals" | "requests") =>
     model.placements.filter((placement) => placement.queue?.name === name).length;
   const approvals = queueLength("approvals");
   const requests = queueLength("requests");
-  const rooms: Array<OfficeRoomRequest> = model.rooms.map((key) =>
-    key === "boss"
-      ? { key, occupants: 0, queues: { approvals, requests } }
-      : { key, occupants: occupants.get(key) ?? 0 },
-  );
-  const layout = buildOfficeLayout(rooms);
-  const agents: Array<OfficeSceneAgent> = model.placements.flatMap((placement) => {
-    const shell = byKey.get(placement.key);
-    if (shell === undefined) return [];
-    return [
-      {
-        key: placement.key,
-        label: shell.title,
-        appearance: appearanceForSeed(placement.key),
-        placement,
-        isSubagent: shell.lineage.relationshipToParent === "subagent",
-      },
-    ];
+  const graph = buildOfficeGraph({
+    agents: inputs,
+    placements: model.placements.filter((placement) => byKey.has(placement.key)),
+    officeTags,
+    details: (key) => {
+      const shell = byKey.get(key);
+      return {
+        label: shell?.title ?? key,
+        workingSince: shell?.runtime?.activityStartedAt ?? shell?.latestRun?.startedAt ?? null,
+      };
+    },
   });
 
-  const roomLabel = (key: OfficeRoomKey) => {
-    switch (key) {
-      case "boss":
-        return gt("Your office");
-      case "open":
-        return gt("Open space");
-      case "scheduled":
-        return gt("Scheduled tasks");
-      case "infirmary":
-        return gt("Infirmary");
-      default:
-        return key.slice("group:".length);
-    }
-  };
   const latest = useRef({
     model,
-    roomLabel,
     select,
-    approvalsLabel: "",
-    requestsLabel: "",
+    moveAgent: (_key: string, _office: string) => {},
     meLabel: "",
+    waitingLabel: (count: number) => String(count),
+    minutesLabel: (count: number) => String(count),
   });
 
   const mountOffice = (canvas: HTMLCanvasElement | null) => {
     if (canvas === null) return;
-    canvasRef.current = canvas;
-    const renderer = createOfficeRenderer(canvas, {
+    const renderer = createOfficeGraphRenderer(canvas, {
       onSelect: (key) => latest.current.select(key),
-      onNearChange: setNearKey,
-      onInteractBoss: () => latest.current.select(queueHead(latest.current.model)?.key ?? null),
+      onSelectMe: () => latest.current.select(queueHead(latest.current.model)?.key ?? null),
+      onMove: (key, office) => latest.current.moveAgent(key, office),
       labels: {
-        room: (key) => latest.current.roomLabel(key),
-        queue: (name) =>
-          name === "approvals" ? latest.current.approvalsLabel : latest.current.requestsLabel,
         me: () => latest.current.meLabel,
+        waiting: (count) => latest.current.waitingLabel(count),
+        minutes: (count) => latest.current.minutesLabel(count),
       },
     });
     rendererRef.current = renderer;
-    canvas.focus();
     return () => {
       renderer.dispose();
       rendererRef.current = null;
-      canvasRef.current = null;
     };
   };
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes the office scene, mode and avatar into the imperative canvas renderer
-  useEffect(() => {
-    latest.current = {
-      model,
-      roomLabel,
-      select,
-      approvalsLabel: gt("Approvals"),
-      requestsLabel: gt("Requests"),
-      meLabel: gt("You"),
-    };
-    rendererRef.current?.setMode(mode);
-    rendererRef.current?.setAvatar(avatar);
-    rendererRef.current?.update({ layout, agents });
-  });
 
   const selected =
     selectedKey === null
@@ -181,7 +127,6 @@ export function OfficePage() {
       : (model.placements.find((placement) => placement.key === selectedKey) ?? null);
   const selectedShell = selectedKey === null ? undefined : byKey.get(selectedKey);
   const selectedOffice = selectedKey === null ? undefined : managerOfficeByKey.get(selectedKey);
-  const near = nearKey === null ? undefined : byKey.get(nearKey);
 
   const stopManagerTasks = async (office: string) => {
     const managerKey = managers[office];
@@ -209,15 +154,32 @@ export function OfficePage() {
     await fireManager(office);
     for (const shell of byKey.values()) await untag(shell, officeTagOf(office));
   };
+  const moveAgent = async (key: string, office: string) => {
+    const shell = byKey.get(key);
+    if (shell === undefined) return;
+    for (const change of officeMoveChanges(shell.source.tags ?? [], office)) {
+      if (!isThreadTag(change.tag)) continue;
+      await setTag({
+        environmentId: shell.environmentId,
+        input: { threadId: shell.id, tag: change.tag, tagged: change.tagged },
+      });
+    }
+  };
 
-  const switchMode = (next: "avatar" | "free") => {
-    void updateClientSettings({ officeMode: next });
-    canvasRef.current?.focus();
-  };
-  const close = () => {
-    setSelectedKey(null);
-    canvasRef.current?.focus();
-  };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes the live agent graph into the imperative canvas renderer
+  useEffect(() => {
+    latest.current = {
+      model,
+      select,
+      moveAgent: (key, office) => void moveAgent(key, office),
+      meLabel: gt("You"),
+      waitingLabel: (count) => gt("{count} waiting", { count }),
+      minutesLabel: (count) => gt("{count} min", { count }),
+    };
+    rendererRef.current?.update(graph);
+  });
+
+  const close = () => setSelectedKey(null);
 
   return (
     <SidebarInset
@@ -225,36 +187,8 @@ export function OfficePage() {
       className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >
       <div className="relative flex min-h-0 flex-1 overflow-hidden bg-background">
-        <canvas
-          ref={mountOffice}
-          className="absolute inset-0 size-full outline-none [image-rendering:pixelated]"
-        />
+        <canvas ref={mountOffice} className="absolute inset-0 size-full outline-none" />
         <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-center gap-2">
-          <div className="pointer-events-auto flex overflow-hidden rounded-lg border border-border bg-popover">
-            <Button
-              size="compact"
-              variant={mode === "avatar" ? "default" : "ghost"}
-              onClick={() => switchMode("avatar")}
-            >
-              <T>With my character</T>
-            </Button>
-            <Button
-              size="compact"
-              variant={mode === "free" ? "default" : "ghost"}
-              onClick={() => switchMode("free")}
-            >
-              <T>Without character</T>
-            </Button>
-          </div>
-          <Button
-            className="pointer-events-auto"
-            size="compact"
-            variant="outline"
-            onClick={() => setEditingAvatar(true)}
-          >
-            <UserRoundIcon />
-            <T>My character</T>
-          </Button>
           <Button
             className="pointer-events-auto"
             size="compact"
@@ -322,10 +256,6 @@ export function OfficePage() {
           </aside>
         ) : null}
 
-        {editingAvatar ? (
-          <OfficeAvatarEditor avatar={avatar} onClose={() => setEditingAvatar(false)} />
-        ) : null}
-
         {selected !== null && selectedShell !== undefined ? (
           <OfficeAgentPanel
             key={selected.key}
@@ -350,25 +280,15 @@ export function OfficePage() {
                     onFire: () => void fireManager(selectedOffice),
                     onSelectAgent: (key: string) => {
                       setSelectedKey(key);
-                      rendererRef.current?.focusAgent(key);
+                      rendererRef.current?.focus(key);
                     },
                   },
                 })}
           />
         ) : null}
 
-        {mode === "avatar" && near !== undefined && selected === null ? (
-          <div className="-translate-x-1/2 pointer-events-none absolute bottom-12 left-1/2 z-10 rounded-lg border border-border bg-popover px-3 py-1.5 text-xs">
-            <Kbd>X</Kbd> <T>Talk to</T> {near.title}
-          </div>
-        ) : null}
-
         <div className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-lg bg-popover/80 px-2 py-1 text-muted-foreground text-xs">
-          {mode === "avatar" ? (
-            <T>Arrows or ZQSD/WASD to walk, X to interact, wheel to zoom</T>
-          ) : (
-            <T>Drag to move, click an agent, wheel to zoom</T>
-          )}
+          <T>Drag an agent onto an office to move it, click to act, wheel to zoom</T>
         </div>
       </div>
     </SidebarInset>
