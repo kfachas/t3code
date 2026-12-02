@@ -1,6 +1,6 @@
 import type { SidebarThreadStatus } from "../Sidebar.logic";
 
-export type OfficeRoomKey = "boss" | "open" | "scheduled" | "lounge" | `group:${string}`;
+export type OfficeRoomKey = "boss" | "open" | "scheduled" | "infirmary" | `group:${string}`;
 export type OfficeQueueName = "approvals" | "requests";
 export type OfficePose = "work" | "idle" | "queue" | "sleep" | "hurt";
 export type OfficeMarker = "blocked" | "guest" | "done" | "offline" | "reminder" | null;
@@ -131,7 +131,7 @@ export function buildOfficeModel(input: {
           : atDesk(agent, "work", null);
       case "failed":
       case "limited":
-        return atDesk(agent, "hurt", null);
+        return { room: "infirmary", pose: "hurt", queueName: null, marker: null };
       case "ready":
         return agent.planToApprove
           ? queued("approvals")
@@ -218,7 +218,7 @@ export function buildOfficeModel(input: {
   });
 
   return {
-    rooms: ["boss", ...offices.map(groupRoomKey), "open", "scheduled", "lounge"],
+    rooms: ["boss", ...offices.map(groupRoomKey), "open", "scheduled", "infirmary"],
     placements,
   };
 }

@@ -13321,6 +13321,7 @@
   "3deddaa8ad76cd62": "Mon personnage",
   "afe94be47e2ab7f2": "Ton bureau",
   "c5d8555f06003b8b": "Open space",
+  "eb361ae9307343ab": "Infirmerie",
   "ce19cbab7a347f89": "Approbations",
   "e953de99f7863209": "Demandes",
   "0ce064f72ee8de70": "Retirer le bureau {office}",
@@ -13343,6 +13344,5 @@
   "5583571bdc5d8832": "Lance d'abord un thread dans ce projet : le manager reprend son modèle et ses permissions.",
   "0018b69153c92ec8": "Embaucher le manager",
   "91710a1bb8017d6b": "Embaucher un manager",
-  "7c79901dfd745333": "Le thread du manager a été créé mais n'a pas pu rejoindre le bureau.",
-  "57b73abd0b25542a": "Espace détente"
+  "7c79901dfd745333": "Le thread du manager a été créé mais n'a pas pu rejoindre le bureau."
 }

@@ -956,6 +956,81 @@ Thrones
   DETAILS: Original front view by Lanea Zimmerman. Side and back views by Eliza Wyatt. Recolors by Eliza Wyatt.
 ```
 
+## Objects/Furniture/Beds
+
+```
+Children's Beds
+-------------------
+  ARTIST(S): Lanea Zimmerman (Sharm), BlueCarrot16, Eliza Wyatt (DeathsDarling)
+  SOURCE: https://opengameart.org/content/lpc-upholstery
+  LICENSE: OGA-BY 3.0
+  DETAILS: Original by Lanea Zimmerman and BlueCarrot16. Adjustments and recolors by Eliza Wyatt.
+
+Children's Headboards
+-------------------
+  ARTIST(S): Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling)
+  SOURCE: https://opengameart.org/content/lpc-modified-base-tiles
+  LICENSE: OGA-BY 3.0
+  DETAILS: Original by Lanea Zimmerman. Resizes and Recolors by Eliza Wyatt.
+
+Children's Mattresses
+-------------------
+  ARTIST(S): Eliza Wyatt (DeathsDarling), Lanea Zimmerman (Sharm), BlueCarrot16
+  SOURCE: https://opengameart.org/content/lpc-upholstery
+  LICENSE: OGA-BY 3.0
+  DETAILS: Original mattresses by Eliza Wyatt. Pillows by Lanea Zimmerman and BlueCarrot16, edited and recolored by Eliza Wyatt.
+
+Double Beds
+-------------------
+  ARTIST(S): Lanea Zimmerman (Sharm), BlueCarrot16, Eliza Wyatt (DeathsDarling)
+  SOURCE: https://opengameart.org/content/lpc-upholstery
+  LICENSE: OGA-BY 3.0
+  DETAILS: Original by Lanea Zimmerman and BlueCarrot16. Adjustments and recolors by Eliza Wyatt.
+
+Double Headboards
+-------------------
+  ARTIST(S): Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling)
+  SOURCE: https://opengameart.org/content/lpc-modified-base-tiles
+  LICENSE: OGA-BY 3.0
+  DETAILS: Original by Lanea Zimmerman. Resizes and Recolors by Eliza Wyatt.
+
+Double Mattresses
+-------------------
+  ARTIST(S): Eliza Wyatt (DeathsDarling), Lanea Zimmerman (Sharm), BlueCarrot16
+  SOURCE: https://opengameart.org/content/lpc-upholstery
+  LICENSE: OGA-BY 3.0
+  DETAILS: Original mattresses by Eliza Wyatt. Pillows by Lanea Zimmerman and BlueCarrot16, edited and recolored by Eliza Wyatt.
+
+
+Single Beds A
+-------------------
+  ARTIST(S): Lanea Zimmerman (Sharm), BlueCarrot16, Eliza Wyatt (DeathsDarling)
+  SOURCE: https://opengameart.org/content/lpc-upholstery
+  LICENSE: OGA-BY 3.0
+  DETAILS: Original by Lanea Zimmerman and BlueCarrot16. Adjustments and recolors by Eliza Wyatt.
+
+Single Beds B
+-------------------
+  ARTIST(S): Lanea Zimmerman (Sharm), BlueCarrot16, Eliza Wyatt (DeathsDarling)
+  SOURCE: https://opengameart.org/content/lpc-upholstery
+  LICENSE: OGA-BY 3.0
+  DETAILS: Original by Lanea Zimmerman and BlueCarrot16. Adjustments and recolors by Eliza Wyatt.
+
+Single Headboards
+-------------------
+  ARTIST(S): Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling)
+  SOURCE: https://opengameart.org/content/lpc-modified-base-tiles
+  LICENSE: OGA-BY 3.0
+  DETAILS: Original by Lanea Zimmerman. Resizes and Recolors by Eliza Wyatt.
+
+Single Mattresses
+-------------------
+  ARTIST(S): Eliza Wyatt (DeathsDarling), Lanea Zimmerman (Sharm), BlueCarrot16
+  SOURCE: https://opengameart.org/content/lpc-upholstery
+  LICENSE: OGA-BY 3.0
+  DETAILS: Original mattresses by Eliza Wyatt. Pillows by Lanea Zimmerman and BlueCarrot16, edited and recolored by Eliza Wyatt.
+```
+
 ## Objects/Small Items
 
 ```
@@ -1144,139 +1219,4 @@ Tools, Smithing
   SOURCE: https://opengameart.org/content/lpc-blacksmith
   LICENSE: OGA-BY 3.0
   DETAILS: Original by BlueCarrot. Recolored by Eliza Wyatt.
-```
-
-## Objects/Furniture/Rugs
-
-```
-Diamond Rug
--------------------
-  ARTIST(S): Eliza Wyatt (DeathsDarling)
-  LICENSE: OGA-BY 3.0
-  DETAILS: Original by Eliza Wyatt.
-
-Rainbow Checkered Rug
--------------------
-  ARTIST(S): Eliza Wyatt (DeathsDarling)
-  LICENSE: OGA-BY 3.0
-  DETAILS: Original by Eliza Wyatt.
-
-Rainbow Rug
--------------------
-  ARTIST(S): Eliza Wyatt (DeathsDarling)
-  LICENSE: OGA-BY 3.0
-  DETAILS: Original by Eliza Wyatt.
-
-Swirling Vine
--------------------
-  ARTIST(S): Eliza Wyatt (DeathsDarling)
-  LICENSE: OGA-BY 3.0
-  DETAILS: Original by Eliza Wyatt.
-```
-
-## Objects/Wall Items
-
-```
-Christmas Wall Decor
-----------------------
-  ARTIST(S): Eliza Wyatt (DeathsDarling)
-  LICENSE: OGA-BY 3.0
-  DETAILS: Original by Eliza Wyatt.
-
-
-Curtains
--------------------
-  ARTIST(S): Lanea Zimmerman (Sharm), BlueCarrot16
-  SOURCE: https://opengameart.org/content/lpc-upholstery
-  LICENSE: OGA-BY 3.0
-  DETAILS: Original by Lanea Zimmerman and BlueCarrot16. Expanded and recolored by Eliza Wyatt.
-
-
-Graffiti & Graffiti Elements
--------------------
-  ARTIST(S): Craftpix.net 2D Game Assets
-  SOURCE: https://opengameart.org/content/graffiti-constructor
-  LICENSE: OGA-by 3.0
-  DETAILS: Original by Craftpix.net
-
-
-Lighting, Wall
--------------------
-  ARTIST(S): Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling)
-  SOURCE: https://opengameart.org/content/lpc-modified-base-tiles
-  LICENSE: OGA-BY 3.0
-  DETAILS:
-	Top Row: Original by Lanea Zimmerman. Adjustments and recolors by Eliza Wyatt.
-	Second Row: Original by Eliza Wyatt.
-
-
-Mailboxes (tiling)
--------------------
-  ARTIST(S): Eliza Wyatt (DeathsDarling)
-  LICENSE: OGA-BY 3.0
-  DETAILS: Original by Eliza Wyatt.
-
-
-Mirrors
--------------------
-  ARTIST(S): Eliza Wyatt (DeathsDarling)
-  LICENSE: OGA-BY 3.0
-  DETAILS: Original by Eliza Wyatt.
-
-
-Paintings, Abstract
--------------------
-  ARTIST(S): Eliza Wyatt (DeathsDarling)
-  LICENSE: OGA-BY 3.0
-  DETAILS: Original by Eliza Wyatt.
-
-Paintings, Landscape
--------------------
-  ARTIST(S): Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling)
-  SOURCE: https://opengameart.org/content/lpc-interior-castle-tiles
-  LICENSE: OGA-BY 3.0
-  Details:
- 	Original by Lanea Zimmerman, edited and recolored by Eliza Wyatt:
-	 - Mountain Landscape
-	Original by Eliza Wyatt:
-	 - Tree by River
-	 - Sailboat at Sunset
-	 - Starry Docks
-	 - Beachscape
-	 - Arid Farm Landscape
-	 - Great Wave Off Kanagawa study
-
-Paintings, Portraits
--------------------
-  ARTIST(S): Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling)
-  SOURCE: https://opengameart.org/content/lpc-interior-castle-tiles
-  LICENSE: OGA-BY 3.0
-  Details:
- 	Original by Lanea Zimmerman, edited and recolored by Eliza Wyatt:
-	 - King's Portrait
-	 - Woman's Small Portrait
-	Original by Eliza Wyatt:
-	 - Queen's Portrait
-	 - Knight's Portrait
-	 - Man's Small Portrait
-	 - Girl with the Pearl Earring study
-
-Paintings, Still Life
--------------------
-  ARTIST(S): Eliza Wyatt (DeathsDarling)
-  LICENSE: OGA-BY 3.0
-  DETAILS: Original by Eliza Wyatt.
-
-Posters
--------------------
-  ARTIST(S): Eliza Wyatt (DeathsDarling)
-  LICENSE: OGA-BY 3.0
-  DETAILS: Original by Eliza Wyatt.
-
-
-Pride Flags
--------------------
-  ARTIST(S): Eliza Wyatt (DeathsDarling)
-  LICENSE: OGA-BY 3.0
-  DETAILS: Original by Eliza Wyatt.
 ```

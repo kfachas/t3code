@@ -110,7 +110,6 @@ export function OfficePage() {
         appearance: appearanceForSeed(placement.key),
         placement,
         isSubagent: shell.lineage.relationshipToParent === "subagent",
-        workingSince: shell.runtime?.activityStartedAt ?? shell.latestRun?.startedAt ?? null,
       },
     ];
   });
@@ -123,8 +122,8 @@ export function OfficePage() {
         return gt("Open space");
       case "scheduled":
         return gt("Scheduled tasks");
-      case "lounge":
-        return gt("Lounge");
+      case "infirmary":
+        return gt("Infirmary");
       default:
         return key.slice("group:".length);
     }
